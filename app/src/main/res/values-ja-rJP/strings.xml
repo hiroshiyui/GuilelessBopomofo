@@ -86,9 +86,9 @@
         <item>候補 5 件</item>
     </string-array>
     <string name="learning_from_typing">入力からの学習</string>
-    <string name="learning_from_typing_description">樸實注音キーボードは、候補をより適切に並べるため、入力した単語とその順序を端末内で学習します。パスワード欄や、シークレットタブなど学習しないよう求める入力欄では学習しません。学習した内容を消去するには、ユーザー辞書管理の「リセット」を使用してください。</string>
+    <string name="learning_from_typing_description">樸實注音キーボードは、選んだ単語とその順序を端末内で学習し、よく使う単語を候補の上位に表示します。辞書にすでにある単語の並び順を変えるだけで、新しい単語は追加しません。パスワード欄や、シークレットタブなど学習しないよう求める入力欄では学習しません。学習した内容を消去するには、ユーザー辞書管理の「リセット」を使用してください。</string>
     <string name="learning_from_typing_switch">入力した内容から学習する？</string>
-    <string name="learn_new_words_description">新しい単語も学習します：辞書にまだない語彙です。</string>
+    <string name="learn_new_words_description">新しい単語も辞書に追加します：「王小明」のような人名を一文字ずつ選んで入力すると、隣り合う文字をつなげて一つの単語として学習し、次回からはまとめて候補に表示します。無関係な文字がたまたま隣り合った場合も単語として学習されることがあるため、初期設定ではオフです。</string>
     <string name="learn_new_words_switch">新しい単語を学習する？</string>
     <string name="english_prediction">英単語予測</string>
     <string name="english_prediction_description">有効にすると、英数モードで英語を入力する際、キーボードの上に単語の候補を表示します。候補は内蔵の単語リストによるもので、下の学習機能を有効にしない限り、入力内容は一切保存されません。</string>

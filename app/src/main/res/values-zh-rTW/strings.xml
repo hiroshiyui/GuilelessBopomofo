@@ -87,9 +87,9 @@
         <item>5 個候選字詞</item>
     </string-array>
     <string name="learning_from_typing">從輸入中學習</string>
-    <string name="learning_from_typing_description">樸實注音鍵盤會在您的裝置上學習您輸入了哪些字詞、以及輸入的先後順序，以便更準確地排列候選字詞。在密碼欄位，以及要求不要學習的欄位（例如無痕分頁）中，一律不會學習。若要清除已學到的內容，請使用「使用者詞彙管理」中的「重設」。</string>
+    <string name="learning_from_typing_description">樸實注音鍵盤會在您的裝置上學習您選了哪些字詞、以及它們的先後順序，讓常用的字詞排在候選字詞的前面。這只會調整詞庫中已有字詞的排序，不會新增詞彙。在密碼欄位，以及要求不要學習的欄位（例如無痕分頁）中，一律不會學習。若要清除已學到的內容，請使用「使用者詞彙管理」中的「重設」。</string>
     <string name="learning_from_typing_switch">從輸入的內容學習？</string>
-    <string name="learn_new_words_description">同時學習新詞：詞庫裡還沒有的詞彙。</string>
+    <string name="learn_new_words_description">同時新增詞彙：當您逐字選字（例如「王小明」這樣的人名）時，相鄰的單字會合併成一個詞學起來，下次就能整個詞一起出現。預設關閉，因為恰好相鄰、彼此無關的單字也可能被當成一個詞學起來。</string>
     <string name="learn_new_words_switch">學習新詞？</string>
     <string name="english_prediction">英文單字預測</string>
     <string name="english_prediction_description">如果啟用本功能，在英數模式下輸入英文時，鍵盤上方會顯示單字建議。建議來自內建的單字表，除非您開啟下方的學習功能，否則不會儲存您輸入的任何內容。</string>

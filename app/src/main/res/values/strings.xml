@@ -86,9 +86,9 @@
         <item>5 candidates</item>
     </string-array>
     <string name="learning_from_typing">Learning from your typing</string>
-    <string name="learning_from_typing_description">Guileless Bopomofo learns on your device which words you type, and in what order, to rank candidates better. It never learns in password fields, or in fields that ask not to be learned from, such as incognito tabs. To erase what it has learned, use Reset in the User Phrase Manager.</string>
+    <string name="learning_from_typing_description">Guileless Bopomofo learns on your device which words you choose, and in what order, so the ones you use most move up in the candidates. This only reorders words the dictionary already has; it does not add new ones. It never learns in password fields, or in fields that ask not to be learned from, such as incognito tabs. To erase what it has learned, use Reset in the User Phrase Manager.</string>
     <string name="learning_from_typing_switch">Learn from what you type?</string>
-    <string name="learn_new_words_description">Also pick up new words: phrases the dictionary does not have yet.</string>
+    <string name="learn_new_words_description">Also add new words to the dictionary: when you pick characters one by one, such as a name like 王小明, the characters next to each other are joined and learned as one word, so it shows up whole next time. Off by default, because unrelated characters typed side by side can be learned as a word too.</string>
     <string name="learn_new_words_switch">Learn new words?</string>
     <string name="english_prediction">English word prediction</string>
     <string name="english_prediction_description">If enabled, word suggestions are offered above the keyboard while typing English in alphanumeric mode. Suggestions come from a built-in word list, and nothing you type is stored unless you turn on learning below.</string>
