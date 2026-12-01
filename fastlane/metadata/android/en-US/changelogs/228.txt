@@ -1,0 +1,8 @@
+Hi there! Guileless Bopomofo 5.3.0 runs on the new libchewing 0.14 engine.
+
+* Smarter candidates: a new dictionary and language model rank words by context, and I learn from your typing (switch it off in Settings).
+* Optionally learn new words, and let Space cycle through a few candidates before opening the list.
+* English suggestions can learn the words you choose, encrypted on your device.
+* Your user phrases carry over automatically.
+
+Thanks for using it!
