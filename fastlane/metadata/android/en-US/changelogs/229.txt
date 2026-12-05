@@ -1,0 +1,10 @@
+Hi there! Guileless Bopomofo 5.3.1 tidies up a lot.
+
+* Ctrl-X/C/V and other shortcuts on a hardware keyboard now work in every app.
+* Text you haven't finished typing is cleared when you move to another field or app, instead of following you there.
+* Hardware keys no longer type twice, and the volume keys work while you type.
+* Removed user phrases now leave the User Phrase Manager.
+* English suggestions no longer crash after a space.
+* A freshly updated dictionary.
+
+Thanks for using it!

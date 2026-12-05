@@ -91,7 +91,8 @@ Several common hotkeys:
         ```bash
         git lfs install
         ```
-    * CMake 3.27 or later, `make` and a C compiler on your machine; the Rust toolchain is installed automatically through `rustup` if missing
+    * CMake 3.27 or later, `make` and a C compiler on your machine
+    * [rustup](https://rustup.rs/): the build does not install it, and stops with a message if it is missing; with rustup in place, the build installs the Rust toolchain and Android targets pinned in `app/rust-toolchain.toml` itself
 1. Get source code:
     ```bash
     git clone --recursive https://github.com/hiroshiyui/GuilelessBopomofo.git
