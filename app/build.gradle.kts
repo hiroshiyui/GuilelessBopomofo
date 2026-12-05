@@ -6,6 +6,9 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+// Coverage reports are opt-in, see the debug build type.
+val coverageEnabled = providers.gradleProperty("coverage").isPresent
+
 // The libchewing commit this build ships, which pins its dictionary data too. Installs compare
 // it with what they last copied, so new dictionaries reach them without a version bump.
 val chewingRevision: String = providers.exec {
@@ -67,9 +70,10 @@ android {
             isMinifyEnabled = false
 
             // Coverage reports, from createDebugUnitTestCoverageReport and
-            // createDebugCoverageReport; only the debug APK is instrumented for them.
-            enableUnitTestCoverage = true
-            enableAndroidTestCoverage = true
+            // createDebugCoverageReport, only with -Pcoverage: it instruments the debug APK,
+            // which is published with each release and should not carry JaCoCo.
+            enableUnitTestCoverage = coverageEnabled
+            enableAndroidTestCoverage = coverageEnabled
         }
     }
 
@@ -86,8 +90,8 @@ android {
             isIncludeAndroidResources = true
             all {
                 // Robolectric loads the app's classes in its own class loader, which JaCoCo
-                // only counts with these.
-                it.extensions.configure(JacocoTaskExtension::class) {
+                // only counts with these; there is no JaCoCo without -Pcoverage.
+                it.extensions.findByType(JacocoTaskExtension::class)?.apply {
                     isIncludeNoLocationClasses = true
                     excludes = listOf("jdk.internal.*")
                 }
