@@ -17,6 +17,7 @@
  */
 package org.ghostsinthelab.apps.guilelessbopomofo.ui
 
+import org.ghostsinthelab.apps.guilelessbopomofo.FrozenRotation
 import android.view.KeyEvent
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -37,6 +38,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -47,6 +49,9 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @LargeTest
 class ImeTypingUiAutomatorTest {
+    @get:Rule(order = FrozenRotation.ORDER)
+    val frozenRotation = FrozenRotation()
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
     private val driver = ImeDriver(device)

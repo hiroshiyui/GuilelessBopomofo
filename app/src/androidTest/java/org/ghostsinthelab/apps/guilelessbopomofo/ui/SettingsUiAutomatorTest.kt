@@ -17,10 +17,14 @@
  */
 package org.ghostsinthelab.apps.guilelessbopomofo.ui
 
+import org.ghostsinthelab.apps.guilelessbopomofo.FrozenRotation
+import android.app.Activity
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiObject2
@@ -35,6 +39,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -42,6 +47,9 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @LargeTest
 class SettingsUiAutomatorTest {
+    @get:Rule(order = FrozenRotation.ORDER)
+    val frozenRotation = FrozenRotation()
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val device = UiDevice.getInstance(instrumentation)
@@ -62,7 +70,30 @@ class SettingsUiAutomatorTest {
     @After
     fun tearDown() {
         preferences.edit().clear().commit()
-        device.pressBack()
+        closeSettings()
+    }
+
+    // Back would only send the settings to the background, as the root of their task, and
+    // that late, maybe on the next test's own screen: they are finished outright instead, and
+    // waited for until they are gone.
+    private fun closeSettings() {
+        instrumentation.runOnMainSync { openSettings().forEach(Activity::finish) }
+        val deadline = System.currentTimeMillis() + ACTION_TIMEOUT_MS
+        while (System.currentTimeMillis() < deadline) {
+            var stillOpen = true
+            instrumentation.runOnMainSync { stillOpen = openSettings().isNotEmpty() }
+            if (!stillOpen) return
+            Thread.sleep(50)
+        }
+        throw AssertionError("the settings did not close")
+    }
+
+    // on the main thread only, as the lifecycle monitor wants
+    private fun openSettings(): List<Activity> {
+        val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+        return Stage.entries.filter { it != Stage.DESTROYED }
+            .flatMap(monitor::getActivitiesInStage)
+            .filterIsInstance<MainActivity>()
     }
 
     private fun openTab(title: Int) {

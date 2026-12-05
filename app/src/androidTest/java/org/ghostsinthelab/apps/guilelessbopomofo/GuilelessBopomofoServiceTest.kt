@@ -45,6 +45,9 @@ private const val LAUNCH_TIMEOUT = 5000L
 @RunWith(AndroidJUnit4::class)
 @LargeTest
 class GuilelessBopomofoServiceTest {
+    @get:Rule(order = FrozenRotation.ORDER)
+    val frozenRotation = FrozenRotation()
+
 
     @get:Rule
     val serviceRule = ServiceTestRule()

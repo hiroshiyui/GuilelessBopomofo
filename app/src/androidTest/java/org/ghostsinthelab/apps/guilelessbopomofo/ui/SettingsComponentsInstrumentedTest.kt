@@ -1,5 +1,6 @@
 package org.ghostsinthelab.apps.guilelessbopomofo.ui
 
+import org.ghostsinthelab.apps.guilelessbopomofo.FrozenRotation
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -19,6 +20,9 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SettingsComponentsInstrumentedTest {
+    @get:Rule(order = FrozenRotation.ORDER)
+    val frozenRotation = FrozenRotation()
+
     @get:Rule
     val composeRule = createComposeRule()
 

@@ -18,6 +18,7 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.ui
 
+import org.ghostsinthelab.apps.guilelessbopomofo.FrozenRotation
 import android.net.Uri
 import android.view.accessibility.AccessibilityEvent
 import androidx.activity.ComponentActivity
@@ -72,6 +73,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 @RunWith(AndroidJUnit4::class)
 class UserPhraseManagerScreenInstrumentedTest {
+    @get:Rule(order = FrozenRotation.ORDER)
+    val frozenRotation = FrozenRotation()
+
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 

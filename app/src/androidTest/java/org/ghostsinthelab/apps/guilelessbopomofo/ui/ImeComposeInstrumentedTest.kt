@@ -18,6 +18,7 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.ui
 
+import org.ghostsinthelab.apps.guilelessbopomofo.FrozenRotation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -70,6 +71,9 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ImeComposeInstrumentedTest {
+    @get:Rule(order = FrozenRotation.ORDER)
+    val frozenRotation = FrozenRotation()
+
     @get:Rule
     val composeRule = createComposeRule()
 

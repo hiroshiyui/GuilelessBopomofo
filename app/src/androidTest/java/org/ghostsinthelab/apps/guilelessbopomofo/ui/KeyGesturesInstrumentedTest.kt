@@ -18,6 +18,7 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.ui
 
+import org.ghostsinthelab.apps.guilelessbopomofo.FrozenRotation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -46,6 +47,9 @@ import org.junit.runner.RunWith
 /** [keyGestures] has to answer touches the way GestureDetector did for the old key Views. */
 @RunWith(AndroidJUnit4::class)
 class KeyGesturesInstrumentedTest {
+    @get:Rule(order = FrozenRotation.ORDER)
+    val frozenRotation = FrozenRotation()
+
     @get:Rule
     val composeRule = createComposeRule()
 

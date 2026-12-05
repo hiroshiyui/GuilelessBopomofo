@@ -18,6 +18,7 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.ui
 
+import org.ghostsinthelab.apps.guilelessbopomofo.FrozenRotation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -49,6 +50,9 @@ import org.junit.runner.RunWith
 /** The English suggestion strip on its own: what it shows, what a tap on it asks for. */
 @RunWith(AndroidJUnit4::class)
 class SuggestionStripInstrumentedTest {
+    @get:Rule(order = FrozenRotation.ORDER)
+    val frozenRotation = FrozenRotation()
+
     @get:Rule
     val composeRule = createComposeRule()
 
