@@ -29,8 +29,8 @@ android {
         applicationId = "org.ghostsinthelab.apps.guilelessbopomofo"
         minSdk = 23
         targetSdk = 37
-        versionCode = 228
-        versionName = "5.3.0"
+        versionCode = 229
+        versionName = "5.3.1"
 
         buildConfigField("String", "CHEWING_REVISION", "\"$chewingRevision\"")
 

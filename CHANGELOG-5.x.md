@@ -1,5 +1,20 @@
 # Changelog — 5.x
 
+## 5.3.1
+- Upgraded libchewing to master `6ab90509`, with libchewing-data 2026.12.2: faster decoding, and the user dictionary's `insert_with_pref()`.
+- Fixed a crash in the English suggestion strip right after a space: a learned next word that the bigram list also had was offered twice, and the `LazyRow` keyed by word threw. `EnglishPrediction.rank()` now drops repeats there too.
+- Fixed uncommitted text carrying over to the next text field or app, where Enter committed it and libchewing could learn it even from incognito fields. `onFinishInput()` discards the buffers and closes the candidates, and a `TextFieldTracker` does the same when moving between fields of one screen, which only restarts input.
+- Left every hardware Ctrl shortcut to the app instead of replaying Ctrl-A/Z/X/C/V/R through `performContextMenuAction()`, which apps on a plain `BaseInputConnection` ignore; Ctrl-X/C/V now work in terminals and editors too. The pre-edit buffer is committed first.
+- Fixed hardware keys the IME does not take reaching the app twice, so Tab and Forward Delete acted twice. Each key-up now goes the way its key-down went. Also: unused Ctrl/Alt shortcuts reach the app, volume keys work unless candidates are open, every keypad printing key types past libchewing after the pre-edit buffer, the on-screen Shift no longer leaves Shift held in the field, Shift/Alt-Space no longer toggles on auto-repeat, and phone and number fields give the Chinese/English mode back.
+- Kept removed user phrases out of the user phrase manager and its backups: libchewing bans a removed phrase of more than one syllable, and its enumeration lists banned entries as well, so phrases that a lookup no longer finds are treated as soft-deleted.
+- Made libchewing failures recoverable: a native library that fails to load is reported by `connect()` as `ChewingInitException` (now an `Exception`) instead of crashing in a static initializer; a failed reconnect still notifies listeners and shows libchewing as unavailable in the user phrase manager; dictionaries are copied to a `.partial` file and renamed into place, with the version stamp written last.
+- Hardened the JNI bridge: no calls with an exception pending, selection keys clamped to `MAX_SELKEY`, unpaired surrogates sent as U+FFFD, per-key verbose logs compiled out of release builds, and the unused `free()` removed.
+- Fixed English word history races: a save during the initial read no longer overwrites the stored history, and only data proven unreadable is erased.
+- Excluded app data from Android 12+ device-to-device transfers, as `allowBackup="false"` already did for backups.
+- Removed the `installRustup` Gradle task, which could never run: rustup is now a stated prerequisite, and the build installs the pinned toolchain through it.
+- Clarified the two learning settings' descriptions.
+- Added about 170 tests, among them UI Automator tests of typing through the real IME, libchewing failure paths, JNI edge cases, a property test of English suggestions, Keystore cipher tests, and Robolectric tests of the settings screens; added opt-in JaCoCo coverage reports for unit and instrumented tests (`-Pcoverage`); held the rotation in UI tests to keep them from flaking.
+
 ## 5.3.0
 - Upgraded libchewing from 0.13.1 to 0.14.0-rc.3 (`6f6d0f33`), with libchewing-data 2026.11.29. The v4 dictionary (`static_dict.bin`, `static_words.bin`) and bigram language model (`static_lm.bin`) replace `tsi.dat` and `word.dat`, and candidates are ranked by context, learned bigrams and manual corrections included. The obsolete `tsi.dat`, `word.dat` and `rare_dict.bin` are deleted from the app's data directory and from the build's assets.
 - Migrated the user phrases to libchewing's `v4/` user data directory: `userhash.dat` is copied to `chewing.dat`, which 0.14 converts into `v4/user_dict.csv` on its first start. The original stays for older builds; a reset deletes `v4/` and all the old files.
