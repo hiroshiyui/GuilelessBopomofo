@@ -24,7 +24,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -80,15 +79,25 @@ class ChewingJniEdgeCaseInstrumentedTest {
 
     // libchewing bans a phrase of more than one syllable rather than removing it, and
     // chewing_userphrase_enumerate() lists banned entries as well (it walks UserDict::iter(),
-    // which does not skip boost == UserDict::MIN), so the user phrase manager keeps showing
-    // a phrase the user removed, even after it is written out and read back.
-    @Ignore("bug: libchewing's chewing_userphrase_enumerate() lists removed (banned) phrases")
+    // which does not skip boost == UserDict::MIN). The user phrase manager takes them for
+    // soft-deleted and leaves them out, even after they are written out and read back.
     @Test
     fun aRemovedUserPhrase_isNoLongerListed() {
         ChewingBridge.chewing.userphraseAdd("測試", TWO_SYLLABLES)
         ChewingBridge.chewing.userphraseRemove("測試", TWO_SYLLABLES)
+        assertTrue(userPhrases().none { it.phrase == "測試" })
         ChewingUtil.flushContext(data.path)
         assertTrue(userPhrases().none { it.phrase == "測試" })
+    }
+
+    @Test
+    fun aRemovedUserPhraseAddedAgain_isListedAgain() {
+        ChewingBridge.chewing.userphraseAdd("測試", TWO_SYLLABLES)
+        ChewingBridge.chewing.userphraseRemove("測試", TWO_SYLLABLES)
+        ChewingUtil.flushContext(data.path)
+        ChewingBridge.chewing.userphraseAdd("測試", TWO_SYLLABLES)
+        ChewingUtil.flushContext(data.path)
+        assertTrue(UserPhrase("測試", TWO_SYLLABLES) in userPhrases())
     }
 
     // endregion

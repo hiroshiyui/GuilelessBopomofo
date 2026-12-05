@@ -299,6 +299,15 @@ object ChewingUtil {
     }
 
     /**
+     * Whether [userPhrase] was removed, though libchewing still lists it. A removed phrase of
+     * more than one syllable is not deleted but banned, its preference set to the lowest,
+     * so that it never comes up again; enumeration goes on listing it, while a lookup, like
+     * typing, passes it by. Adding it again lifts the ban.
+     */
+    private fun isSoftDeleted(userPhrase: UserPhrase): Boolean =
+        ChewingBridge.chewing.userphraseLookup(userPhrase.phrase, userPhrase.bopomofo) == 0
+
+    /**
      * Whether every dictionary libchewing needs is where it expects to find it.
      */
     fun chewingDataFilesInstalled(dataPath: String): Boolean {
@@ -308,8 +317,9 @@ object ChewingUtil {
     }
 
     /**
-     * The phrases the user added, for the user phrase manager. Single characters are left
-     * out: libchewing learns those on its own as text is committed.
+     * The phrases the user added, for the user phrase manager and its backup. Single
+     * characters are left out: libchewing learns those on its own as text is committed. So
+     * are removed phrases, which libchewing keeps but bans, see [isSoftDeleted].
      */
     fun enumerateUserPhrases(): List<UserPhrase> {
         val results = ChewingBridge.chewing.userphraseGetAll() ?: return emptyList()
@@ -319,7 +329,7 @@ object ChewingUtil {
             // Hide single-character entries: libchewing auto-learns these during
             // composition commit, so they are not phrases the user intentionally
             // added. Showing them clutters the manager with noise.
-            it.phrase.length > 1
+            it.phrase.length > 1 && !isSoftDeleted(it)
         }
             // libchewing lists a phrase twice while a change to it, such as the frequency bump
             // from using it, waits to be written over the copy on disk. The user phrase manager
