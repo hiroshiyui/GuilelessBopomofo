@@ -63,9 +63,11 @@ object EnglishWords {
 
     /**
      * Writes [word] the way [prefix] was typed: `TH` makes it all capitals, `Th` capitalizes
-     * it, and anything else leaves it as the dictionary spells it, so that `i` still gives `I`.
+     * it, and anything else, nothing typed yet included, leaves it as the dictionary spells it,
+     * so that `i` still gives `I`.
      */
     fun matchCase(word: String, prefix: String): String = when {
+        prefix.isEmpty() -> word
         prefix.length > 1 && prefix.none { it.isLowerCase() } -> word.uppercase(Locale.ROOT)
         prefix.first().isUpperCase() -> word.replaceFirstChar { it.uppercaseChar() }
         else -> word

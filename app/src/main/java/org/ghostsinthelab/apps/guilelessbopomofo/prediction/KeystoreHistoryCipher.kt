@@ -23,6 +23,7 @@ import android.security.keystore.KeyProperties
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.ProviderException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -49,18 +50,25 @@ class KeystoreHistoryCipher(private val alias: String = DEFAULT_ALIAS) : History
     }
 
     override fun decrypt(sealed: ByteArray): ByteArray = keystoreCall {
-        if (sealed.size < HEADER.size + 1 || sealed[0] != VERSION) throw GeneralSecurityException("Unknown word history format")
+        if (sealed.size < HEADER.size + 1 || sealed[0] != VERSION) throw UnreadableHistoryException("Unknown word history format")
         val ivLength = sealed[HEADER.size].toInt()
         val ivStart = HEADER.size + 1
         if (ivLength !in MIN_IV_LENGTH..MAX_IV_LENGTH || sealed.size < ivStart + ivLength + TAG_LENGTH_BYTES) {
-            throw GeneralSecurityException("Malformed word history")
+            throw UnreadableHistoryException("Malformed word history")
         }
-        val key = existingKey() ?: throw GeneralSecurityException("The word history key is gone")
+        val key = existingKey() ?: throw UnreadableHistoryException("The word history key is gone")
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_LENGTH_BITS, sealed, ivStart, ivLength))
         cipher.updateAAD(HEADER)
-        cipher.doFinal(sealed, ivStart + ivLength, sealed.size - ivStart - ivLength)
+        try {
+            cipher.doFinal(sealed, ivStart + ivLength, sealed.size - ivStart - ivLength)
+        } catch (exception: AEADBadTagException) {
+            // altered, or sealed by a key since destroyed and made anew
+            throw UnreadableHistoryException("The word history fails authentication", exception)
+        }
     }
+
+    override fun hasKey(): Boolean = keystoreCall { keyStore().containsAlias(alias) }
 
     override fun destroyKey() = keystoreCall {
         val keyStore = keyStore()

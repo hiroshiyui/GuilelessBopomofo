@@ -37,9 +37,10 @@ class WordHistoryStoreTest {
         var keyDestroyed = false
         override fun encrypt(plain: ByteArray) = byteArrayOf(MARK) + plain.map { it.toInt().inv().toByte() }
         override fun decrypt(sealed: ByteArray): ByteArray {
-            if (keyDestroyed || sealed.firstOrNull() != MARK) throw GeneralSecurityException("cannot open")
+            if (keyDestroyed || sealed.firstOrNull() != MARK) throw UnreadableHistoryException("cannot open")
             return sealed.drop(1).map { it.toInt().inv().toByte() }.toByteArray()
         }
+        override fun hasKey() = !keyDestroyed
         override fun destroyKey() {
             keyDestroyed = true
         }
@@ -100,7 +101,37 @@ class WordHistoryStoreTest {
         assertNull(store.read())
     }
 
-    @Test(expected = GeneralSecurityException::class)
+    @Test(expected = UnreadableHistoryException::class)
+    fun aMalformedHistory_isUnreadable() {
+        file.writeBytes(FakeCipher().encrypt("no tabs here\n".toByteArray()))
+        store.read()
+    }
+
+    @Test
+    fun eraseIfKept_withNothingKept_leavesTheKeyStoreAlone() {
+        cipher.keyDestroyed = true
+        var asked = false
+        val store = WordHistoryStore(file, object : HistoryCipher by cipher {
+            override fun hasKey(): Boolean = false.also { asked = true }
+            override fun destroyKey() = throw AssertionError("nothing to destroy")
+        })
+        assertTrue(store.eraseIfKept { _, exception -> throw exception })
+        assertTrue(asked)
+    }
+
+    @Test
+    fun eraseIfKept_reportsAFailure_ratherThanThrow() {
+        store.write(historyOf("go" to "ahead").encode())
+        val failing = WordHistoryStore(file, object : HistoryCipher by cipher {
+            override fun destroyKey() = throw GeneralSecurityException("busy")
+        })
+        var reported: Exception? = null
+        assertFalse(failing.eraseIfKept { _, exception -> reported = exception })
+        assertTrue(reported is GeneralSecurityException)
+        assertFalse(file.exists())
+    }
+
+    @Test(expected = UnreadableHistoryException::class)
     fun aCopyLeftAfterTheKeyIsGone_cannotBeRead() {
         store.write(historyOf("go" to "ahead").encode())
         val copy = file.readBytes()

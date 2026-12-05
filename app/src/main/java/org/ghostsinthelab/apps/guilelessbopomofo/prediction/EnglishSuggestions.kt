@@ -176,10 +176,10 @@ class EnglishSuggestions(
         // field may have changed under us in between.
         val textBeforeCursor = inputConnection.getTextBeforeCursor(PREDICTION_LOOKBEHIND, 0) ?: ""
         val typedWord = EnglishWords.trailingWord(textBeforeCursor)
-        inputConnection.beginBatchEdit()
-        inputConnection.deleteSurroundingText(typedWord.length, 0)
-        inputConnection.commitText("$word ", 1)
-        inputConnection.endBatchEdit()
+        inputConnection.batchEdit {
+            deleteSurroundingText(typedWord.length, 0)
+            commitText("$word ", 1)
+        }
         autoSpace.committed(word)
         if (fieldAllowsLearning) prediction.learn(EnglishWords.previousWord(textBeforeCursor), word)
     }
@@ -191,14 +191,24 @@ class EnglishSuggestions(
      */
     fun commit(text: String) {
         val inputConnection = host.inputConnection ?: return
-        inputConnection.beginBatchEdit()
-        val lookbehind = autoSpace.lookbehind
-        if (lookbehind > 0) {
-            val before = inputConnection.getTextBeforeCursor(lookbehind, 0)
-            if (autoSpace.takesBack(before, text)) inputConnection.deleteSurroundingText(1, 0)
+        inputConnection.batchEdit {
+            val lookbehind = autoSpace.lookbehind
+            if (lookbehind > 0) {
+                val before = getTextBeforeCursor(lookbehind, 0)
+                if (autoSpace.takesBack(before, text)) deleteSurroundingText(1, 0)
+            }
+            commitText(text, 1)
         }
-        inputConnection.commitText(text, 1)
-        inputConnection.endBatchEdit()
+    }
+
+    // The batch is always ended, even if an edit throws, or the text field would wait for its end.
+    private inline fun InputConnection.batchEdit(edits: InputConnection.() -> Unit) {
+        beginBatchEdit()
+        try {
+            edits()
+        } finally {
+            endBatchEdit()
+        }
     }
 
     companion object {

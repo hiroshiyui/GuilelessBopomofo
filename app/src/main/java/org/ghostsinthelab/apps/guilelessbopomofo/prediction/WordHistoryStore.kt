@@ -28,12 +28,28 @@ interface HistoryCipher {
     /** @throws GeneralSecurityException if it cannot be sealed. */
     fun encrypt(plain: ByteArray): ByteArray
 
-    /** @throws GeneralSecurityException if [sealed] was not sealed by this cipher, or was altered. */
+    /**
+     * @throws UnreadableHistoryException if [sealed] was not sealed by this cipher, was altered,
+     * or its key is gone.
+     * @throws GeneralSecurityException if it cannot be opened for now, the key store being busy say.
+     */
     fun decrypt(sealed: ByteArray): ByteArray
+
+    /** Whether there is a key, whether or not anything sealed by it is still kept. */
+    fun hasKey(): Boolean
 
     /** Throws the key away for good, so that no copy of anything it sealed can be read again. */
     fun destroyKey()
 }
+
+/**
+ * The kept history can never be read again, however often it is tried: its key is gone, or
+ * the file is not one this app wrote, or it was altered. Unlike any other failure to read it,
+ * which may well pass, this one means it is to be erased. Its message never holds any of the
+ * history.
+ */
+class UnreadableHistoryException(message: String, cause: Throwable? = null) :
+    GeneralSecurityException(message, cause)
 
 /**
  * Keeps the word history, sealed by [cipher], in a single file. Meant to be run off the main
@@ -47,14 +63,17 @@ class WordHistoryStore(private val file: File, private val cipher: HistoryCipher
 
     /**
      * @return the history, or null if none has been kept.
-     * @throws IOException, GeneralSecurityException, IllegalArgumentException when it cannot
-     * be read, it should then be [erase]d.
+     * @throws UnreadableHistoryException if it can never be read, it should then be [erase]d.
+     * @throws IOException, GeneralSecurityException if it cannot be read for now: it is to be
+     * kept as it is, and nothing written over it until it has been read.
      */
     fun read(): List<WordHistory.Entry>? {
         if (!file.exists()) return null
         val plain = cipher.decrypt(file.readBytes())
         return try {
             WordHistory.decode(plain)
+        } catch (exception: IllegalArgumentException) {
+            throw UnreadableHistoryException("Malformed word history", exception)
         } finally {
             plain.fill(0)
         }
@@ -95,6 +114,33 @@ class WordHistoryStore(private val file: File, private val cipher: HistoryCipher
         cipher.destroyKey()
         if (file.exists() || pending.exists()) throw IOException("Failed to delete the word history")
     }
+
+    /**
+     * Whether anything is kept at all, a key left over by a failed [erase] included. The files
+     * are looked at first, the key store only when there are none.
+     *
+     * @throws GeneralSecurityException if the key store cannot be asked.
+     */
+    fun holdsAnything(): Boolean = file.exists() || pending.exists() || cipher.hasKey()
+
+    /**
+     * [erase]s the history if anything of it is kept at all, so that turning learning off, as
+     * every start of the input method does when it is off, costs little more than a look.
+     * Failures are told to [report] rather than thrown.
+     *
+     * @return whether it is all gone.
+     */
+    fun eraseIfKept(report: (message: String, exception: Exception) -> Unit): Boolean =
+        try {
+            if (holdsAnything()) erase()
+            true
+        } catch (exception: IOException) {
+            report("Failed to erase the word history", exception)
+            false
+        } catch (exception: GeneralSecurityException) {
+            report("Failed to destroy the word history key", exception)
+            false
+        }
 
     private companion object {
         const val PENDING_SUFFIX = ".new"

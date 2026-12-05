@@ -44,6 +44,8 @@ class ScowlWordPredictor private constructor(private val entries: List<Entry>) :
             .asSequence()
             .map { EnglishWords.matchCase(it.word, prefix) }
             .filter { it != prefix }
+            // `us` and `US` both read `US` when typed in capitals
+            .distinct()
             .take(limit)
             .toList()
     }

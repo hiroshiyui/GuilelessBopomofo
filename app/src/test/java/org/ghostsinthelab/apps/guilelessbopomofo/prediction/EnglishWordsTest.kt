@@ -129,6 +129,12 @@ class EnglishWordsTest {
     }
 
     @Test
+    fun matchCase_nothingTypedYet_keepsDictionarySpelling() {
+        assertEquals("hello", EnglishWords.matchCase("hello", ""))
+        assertEquals("Taiwan", EnglishWords.matchCase("Taiwan", ""))
+    }
+
+    @Test
     fun matchCase_allCapitalsPrefixShouts() {
         assertEquals("HELLO", EnglishWords.matchCase("hello", "HE"))
     }

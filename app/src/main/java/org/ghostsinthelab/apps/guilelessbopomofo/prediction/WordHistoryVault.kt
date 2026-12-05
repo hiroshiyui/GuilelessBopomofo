@@ -25,8 +25,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
-import java.security.GeneralSecurityException
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -67,15 +65,10 @@ object WordHistoryVault {
     suspend fun clear(context: Context): Boolean {
         // first, so that the input method saves nothing more of what it held
         clearListeners.forEach { it() }
-        return try {
-            lock.withLock { withContext(Dispatchers.IO) { store(context).erase() } }
-            true
-        } catch (exception: IOException) {
-            Log.e(LOG_TAG, "Failed to erase the word history", exception)
-            false
-        } catch (exception: GeneralSecurityException) {
-            Log.e(LOG_TAG, "Failed to destroy the word history key", exception)
-            false
+        return lock.withLock {
+            withContext(Dispatchers.IO) {
+                store(context).eraseIfKept { message, exception -> Log.e(LOG_TAG, message, exception) }
+            }
         }
     }
 }

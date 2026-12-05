@@ -71,33 +71,37 @@ interface EnglishPredictor {
  * needed, and only ever used off the main thread.
  * @param historyLock held around every use of the store, taken on the main thread; shared with
  * whatever else in the process touches the same store.
+ * @param historySaveDelayMillis how long after the last choice the history is saved.
+ * @param reportError where failures are told, on any thread; never with any of the user's words.
  */
 class EnglishPrediction(
     private val scope: CoroutineScope,
-    private val openWordList: () -> InputStream,
-    private val openBigramList: () -> InputStream,
+    openWordList: () -> InputStream,
+    openBigramList: () -> InputStream,
     openHistoryStore: () -> WordHistoryStore,
     private val historyLock: Mutex = WordHistoryVault.lock,
+    private val historySaveDelayMillis: Long = HISTORY_SAVE_DELAY_MILLIS,
+    private val reportError: (message: String, exception: Exception) -> Unit = { message, exception ->
+        Log.e(LOG_TAG, message, exception)
+    },
 ) : EnglishPredictor {
-    private val logTag = "EnglishPrediction"
+    private val wordList = LoadedList<WordPredictor>("word list") { ScowlWordPredictor.load(openWordList()) }
+    private val bigramList = LoadedList("bigram list") { BigramPredictor.load(openBigramList()) }
 
-    private var predictor: WordPredictor? = null
-    private var loadingJob: Job? = null
-
-    private var bigramPredictor: BigramPredictor? = null
-    private var bigramLoadingJob: Job? = null
-
-    // The user's own history, in memory only while it is being learned and used.
+    // The user's own history, in memory only while it is being learned and used. Until it has
+    // been read, the choices made meanwhile are in it alone and it is never saved as it is.
     private val historyStore by lazy(openHistoryStore)
     private var history: WordHistory? = null
     private var historyLoadingJob: Job? = null
     private var historySavingJob: Job? = null
     private var historyChanged = false
 
+    private val isHistoryLoading: Boolean get() = historyLoadingJob?.isActive == true
+
     override var isEnabled: Boolean = false
         set(value) {
             field = value
-            if (value) load() else unload()
+            if (value) wordList.load() else wordList.unload()
             updateBigrams()
             updateHistory()
         }
@@ -123,9 +127,9 @@ class EnglishPrediction(
      */
     override fun suggest(previous: String, prefix: String): List<String> {
         val followers = previous.takeIf { it.isNotEmpty() }
-            ?.let { bigramPredictor?.followers(it) }
+            ?.let { bigramList.value?.followers(it) }
             .orEmpty()
-        val completions = predictor?.suggest(prefix, MAX_SUGGESTIONS).orEmpty()
+        val completions = wordList.value?.suggest(prefix, MAX_SUGGESTIONS).orEmpty()
         val learned = history ?: return rank(followers, completions, prefix, MAX_SUGGESTIONS)
 
         // the user's own choices come before the lists', right after a space only along with
@@ -141,7 +145,7 @@ class EnglishPrediction(
      */
     override fun learn(previous: String, word: String) {
         val learned = history ?: return
-        val dictionary = predictor ?: return
+        val dictionary = wordList.value ?: return
         val spelling = dictionary.spellingOf(word) ?: return
         val context = previous.takeIf { it.isNotEmpty() && dictionary.spellingOf(it) != null }.orEmpty()
         learned.record(context, spelling)
@@ -149,36 +153,8 @@ class EnglishPrediction(
         scheduleHistorySave()
     }
 
-    private fun load() {
-        if (predictor != null || loadingJob?.isActive == true) return
-
-        loadingJob = scope.launch {
-            predictor = readList("word list") { ScowlWordPredictor.load(openWordList()) }
-        }
-    }
-
-    private fun unload() {
-        loadingJob?.cancel()
-        loadingJob = null
-        predictor = null
-    }
-
     private fun updateBigrams() {
-        if (isEnabled && isNextWordEnabled) loadBigrams() else unloadBigrams()
-    }
-
-    private fun loadBigrams() {
-        if (bigramPredictor != null || bigramLoadingJob?.isActive == true) return
-
-        bigramLoadingJob = scope.launch {
-            bigramPredictor = readList("bigram list") { BigramPredictor.load(openBigramList()) }
-        }
-    }
-
-    private fun unloadBigrams() {
-        bigramLoadingJob?.cancel()
-        bigramLoadingJob = null
-        bigramPredictor = null
+        if (isEnabled && isNextWordEnabled) bigramList.load() else bigramList.unload()
     }
 
     override fun clearHistory() {
@@ -192,37 +168,54 @@ class EnglishPrediction(
 
     private fun loadHistory() {
         if (history != null) return
-        // choices made while it is still being read are merged in afterwards
+        // choices made while it is still being read are merged in afterwards, and saved only then
         val learned = WordHistory().also { history = it }
         historyLoadingJob = scope.launch {
             val stored = try {
-                onHistoryStore { read() }
+                onHistoryStore { readOrDiscard() }
             } catch (exception: IOException) {
-                discardUnreadableHistory(exception)
+                return@launch leaveHistoryUnread(exception)
             } catch (exception: GeneralSecurityException) {
-                discardUnreadableHistory(exception)
-            } catch (exception: IllegalArgumentException) {
-                discardUnreadableHistory(exception)
+                return@launch leaveHistoryUnread(exception)
             }
             stored?.let(learned::mergeOlder)
+            if (historyChanged) saveHistory(learned)
         }
     }
 
-    // The key may be gone, or the file damaged: start afresh rather than keep what is unreadable.
-    private suspend fun discardUnreadableHistory(exception: Exception): List<WordHistory.Entry>? {
-        // the exception's message never holds any of the history, see WordHistory.decode()
-        Log.e(logTag, "The word history cannot be read, erasing it", exception)
-        eraseStoredHistory()
-        return null
+    // Called with the store's lock held, off the main thread: what can never be read is erased
+    // right away, before anything else queued for the store, a save say, gets to it.
+    private fun WordHistoryStore.readOrDiscard(): List<WordHistory.Entry>? =
+        try {
+            read()
+        } catch (exception: UnreadableHistoryException) {
+            reportError("The word history cannot be read, erasing it", exception)
+            eraseIfKept(reportError)
+            null
+        }
+
+    // The history may well be readable later, the Keystore being busy say: it is left as it is,
+    // and nothing is learned until it is next loaded, so that what little is learned meanwhile
+    // can never replace it.
+    private fun leaveHistoryUnread(exception: Exception) {
+        reportError("The word history cannot be read for now", exception)
+        historySavingJob?.cancel()
+        historySavingJob = null
+        history = null
+        historyChanged = false
     }
 
     // Saved first, so that switching prediction off and on again loses nothing.
     private fun unloadHistory() {
         val learned = history ?: return
+        val unmerged = isHistoryLoading
         historyLoadingJob?.cancel()
         historyLoadingJob = null
-        if (historyChanged) saveHistory(learned)
+        historySavingJob?.cancel()
+        historySavingJob = null
         history = null
+        if (!historyChanged) return
+        if (unmerged) mergeAndSaveHistory(learned) else saveHistory(learned)
     }
 
     private fun eraseHistory() {
@@ -233,25 +226,16 @@ class EnglishPrediction(
         history = null
         historyChanged = false
         // not cancellable: the user asked for it to go, it goes even as the input method closes
-        scope.launch(NonCancellable) { eraseStoredHistory() }
+        scope.launch(NonCancellable) { onHistoryStore { eraseIfKept(reportError) } }
     }
 
-    private suspend fun eraseStoredHistory() {
-        try {
-            onHistoryStore { erase() }
-        } catch (exception: IOException) {
-            Log.e(logTag, "Failed to erase the word history", exception)
-        } catch (exception: GeneralSecurityException) {
-            Log.e(logTag, "Failed to destroy the word history key", exception)
-        }
-    }
-
-    // A burst of choices is saved once, a little after the last of them.
+    // A burst of choices is saved once, a little after the last of them; while the stored
+    // history is still being read, by the end of the read instead.
     private fun scheduleHistorySave() {
         historySavingJob?.cancel()
         historySavingJob = scope.launch {
-            delay(HISTORY_SAVE_DELAY_MILLIS)
-            history?.let(::saveHistory)
+            delay(historySaveDelayMillis)
+            if (!isHistoryLoading) history?.let(::saveHistory)
         }
     }
 
@@ -259,14 +243,29 @@ class EnglishPrediction(
         historyChanged = false
         // encoded here on the main thread, where the history lives, written off it
         val plain = learned.encode()
-        // not cancellable either: what was chosen is kept even as the input method closes
+        writeHistory { write(plain) }
+    }
+
+    // Let go of before the stored history was merged in: it is read, merged in and written back
+    // in one go, so that the few choices made meanwhile never replace it. Nothing on the main
+    // thread holds [learned] any more, so it is merged off it.
+    private fun mergeAndSaveHistory(learned: WordHistory) {
+        historyChanged = false
+        writeHistory {
+            readOrDiscard()?.let(learned::mergeOlder)
+            write(learned.encode())
+        }
+    }
+
+    // not cancellable: what was chosen is kept even as the input method closes
+    private fun writeHistory(operation: WordHistoryStore.() -> Unit) {
         scope.launch(NonCancellable) {
             try {
-                onHistoryStore { write(plain) }
+                onHistoryStore(operation)
             } catch (exception: IOException) {
-                Log.e(logTag, "Failed to save the word history", exception)
+                reportError("Failed to save the word history", exception)
             } catch (exception: GeneralSecurityException) {
-                Log.e(logTag, "Failed to seal the word history", exception)
+                reportError("Failed to save the word history", exception)
             }
         }
     }
@@ -277,22 +276,42 @@ class EnglishPrediction(
     private suspend fun <T> onHistoryStore(operation: WordHistoryStore.() -> T): T =
         historyLock.withLock { withContext(Dispatchers.IO) { historyStore.operation() } }
 
+    /** A list read off the main thread when first asked to [load], and let go of on [unload]. */
+    private inner class LoadedList<T : Any>(private val name: String, private val read: () -> T) {
+        var value: T? = null
+            private set
+        private var loadingJob: Job? = null
+
+        fun load() {
+            if (value != null || loadingJob?.isActive == true) return
+            loadingJob = scope.launch { value = readList(name, read) }
+        }
+
+        fun unload() {
+            loadingJob?.cancel()
+            loadingJob = null
+            value = null
+        }
+    }
+
     private suspend fun <T> readList(name: String, read: () -> T): T? =
         try {
             withContext(Dispatchers.IO) { read() }
         } catch (exception: IOException) {
-            Log.e(logTag, "Failed to read the $name", exception)
+            reportError("Failed to read the $name", exception)
             null
         } catch (exception: IllegalArgumentException) {
-            Log.e(logTag, "The $name is malformed", exception)
+            reportError("The $name is malformed", exception)
             null
         }
 
     companion object {
+        private const val LOG_TAG = "EnglishPrediction"
+
         /** How many words the suggestion strip offers at most, the rest is a swipe away. */
         const val MAX_SUGGESTIONS = 16
 
-        // How long after the last choice the history is saved.
+        // How long after the last choice the history is saved, unless told otherwise.
         private const val HISTORY_SAVE_DELAY_MILLIS = 2_000L
 
         /**
