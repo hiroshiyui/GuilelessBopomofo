@@ -20,6 +20,7 @@ package org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual
 
 import org.ghostsinthelab.apps.guilelessbopomofo.ChewingUtil
 import org.ghostsinthelab.apps.guilelessbopomofo.enums.EnterKeyIntent
+import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.VirtualKey
 import org.ghostsinthelab.apps.guilelessbopomofo.utils.Vibratable
@@ -34,6 +35,10 @@ object EnterKey : VirtualKey {
     }
 
     override fun onTap(host: ImeHost) {
-        ChewingUtil.handleEnterAction(host, EnterKeyIntent.DEFAULT)
+        if (host.isChewingConnected) {
+            ChewingUtil.handleEnterAction(host, EnterKeyIntent.DEFAULT)
+        } else {
+            host.dispatch(ImeAction.EnterKeyDownWhenBufferIsEmpty(lineBreakInMultiLineFields = true))
+        }
     }
 }

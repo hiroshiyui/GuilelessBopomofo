@@ -18,8 +18,6 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual
 
-import android.content.Context
-import android.view.inputmethod.InputMethodManager
 import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_ENABLE_DOUBLE_TOUCH_IME_SWITCH
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
@@ -46,8 +44,7 @@ object ImeSwitchFunctionKey : VirtualKey {
 
     override fun onLongPress(host: ImeHost) {
         performVibration(host.context, Vibratable.VibrationStrength.STRONG)
-        val imm = host.context.applicationContext.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.showInputMethodPicker()
+        host.dispatch(ImeAction.ShowInputMethodPicker)
     }
 
     // Whichever gesture the user set, a click is the one way a service has to ask.

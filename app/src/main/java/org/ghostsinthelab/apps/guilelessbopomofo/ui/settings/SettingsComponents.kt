@@ -180,10 +180,11 @@ fun SettingsCurrentValue(text: String, modifier: Modifier = Modifier, fontSize: 
 
 /** `AppBaseTheme.MaterialButton`: a filled button with 16dp corners. */
 @Composable
-fun SettingsButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Button(
         onClick = onClick,
         modifier = modifier,
+        enabled = enabled,
         shape = RoundedCornerShape(GuilelessDimens.ButtonCornerRadius),
     ) {
         Text(text)

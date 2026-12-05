@@ -37,8 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -130,12 +130,15 @@ private fun SwipeKeyCell(spec: SwipeKeySpec, height: Dp) {
     val key = remember(spec) { SwipeCharacterKey(spec) }
     var aimedAt by remember { mutableStateOf<SwipeDirection?>(null) }
     val host = LocalImeHost.current
-    // What the swipes type, offered as actions to whoever cannot swipe.
-    val swipeGlyphs = listOfNotNull(spec.up, spec.right, spec.left, spec.down)
-    val swipeActionLabels = swipeGlyphs.map { stringResource(R.string.key_action_type, it.symbol) }
-    val swipeActions = remember(spec, host, swipeActionLabels) {
-        swipeGlyphs.zip(swipeActionLabels) { glyph, actionLabel ->
-            CustomAccessibilityAction(actionLabel) { host.dispatch(ImeAction.PrintingKeyDown(glyph.dachenKeyCode)); true }
+    val resources = LocalResources.current
+    // What the swipes type, offered as actions to whoever cannot swipe. Built once per key, not
+    // on every change of aim during a swipe.
+    val swipeActions = remember(spec, host, resources) {
+        listOfNotNull(spec.up, spec.right, spec.left, spec.down).map { glyph ->
+            CustomAccessibilityAction(resources.getString(R.string.key_action_type, glyph.symbol)) {
+                host.dispatch(ImeAction.PrintingKeyDown(glyph.dachenKeyCode))
+                true
+            }
         }
     }
     val (background, content) = keyColors(KeyStyle.NORMAL)

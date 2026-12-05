@@ -30,13 +30,14 @@ class Space : PhysicalKeyHandler {
         keyCode: Int,
         event: KeyEvent?,
     ): Boolean {
+        // A held toggle chord toggles once: its auto-repeats are taken, and do nothing.
         if (event?.isShiftPressed == true) {
-            host.dispatch(ImeAction.ToggleKeyboardMainLayoutMode)
+            if (event.repeatCount == 0) host.dispatch(ImeAction.ToggleKeyboardMainLayoutMode)
             return true
         }
 
         if (event?.isAltPressed == true) {
-            host.dispatch(ImeAction.ToggleFullOrHalfWidthMode)
+            if (event.repeatCount == 0) host.dispatch(ImeAction.ToggleFullOrHalfWidthMode)
             return true
         }
 

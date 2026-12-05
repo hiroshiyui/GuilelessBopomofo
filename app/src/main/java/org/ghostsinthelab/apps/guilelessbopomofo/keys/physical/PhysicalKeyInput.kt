@@ -19,14 +19,11 @@ package org.ghostsinthelab.apps.guilelessbopomofo.keys.physical
 
 import android.util.Log
 import android.view.KeyEvent
-import android.view.KeyEvent.ACTION_DOWN
-import android.view.KeyEvent.ACTION_UP
 import android.view.KeyEvent.KEYCODE_A
 import android.view.KeyEvent.KEYCODE_C
 import android.view.KeyEvent.KEYCODE_GRAVE
 import android.view.KeyEvent.KEYCODE_I
 import android.view.KeyEvent.KEYCODE_R
-import android.view.KeyEvent.KEYCODE_SHIFT_LEFT
 import android.view.KeyEvent.KEYCODE_V
 import android.view.KeyEvent.KEYCODE_X
 import android.view.KeyEvent.KEYCODE_Z
@@ -45,11 +42,13 @@ import org.ghostsinthelab.apps.guilelessbopomofo.utils.KeyEventExtension
 
 /**
  * Answers the hardware keyboard: the function keys through their [PhysicalKeyHandler]s, the
- * printing keys through libchewing, and the rest by passing them on to the text field. The
- * on-screen character keys type through [onPrintingKeyDown] too.
+ * printing keys through libchewing, and leaves the rest, along with the shortcuts it has no
+ * use for, to Android, which hands them to the text field. The on-screen character keys type
+ * through [onPrintingKeyDown] too.
  *
  * Each `onKey...` says whether it took the event; the service falls back to Android's own
- * handling when it did not.
+ * handling when it did not. A key-up goes the way its key-down went, so the text field never
+ * sees one half of a key press without the other.
  */
 class PhysicalKeyInput(
     private val host: ImeHost,
@@ -86,7 +85,6 @@ class PhysicalKeyInput(
         KeyEvent.KEYCODE_DPAD_UP to Up(),
         KeyEvent.KEYCODE_DPAD_LEFT to Left(),
         KeyEvent.KEYCODE_DPAD_RIGHT to Right(),
-        KeyEvent.KEYCODE_ALT_LEFT to LeftAlt(),
         KeyEvent.KEYCODE_SHIFT_LEFT to shift,
         KeyEvent.KEYCODE_SHIFT_RIGHT to shift,
         KeyEvent.KEYCODE_ENTER to Enter(),
@@ -101,6 +99,10 @@ class PhysicalKeyInput(
         // Add more mappings here for each physical key you want to handle separately
     )
 
+    // The keys whose latest key-down we took, so that we take their key-up too. Remembered
+    // even past the input view going away: Escape, say, hides it on the way down.
+    private val keysTaken = mutableSetOf<Int>()
+
     /** @return whether the key was taken; otherwise the service falls back to Android's handling. */
     fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         Log.d(logTag, "onKeyDown()")
@@ -110,6 +112,12 @@ class PhysicalKeyInput(
             shift.onOtherInput()
         }
 
+        val taken = takesKeyDown(keyCode, event)
+        if (taken) keysTaken += keyCode else keysTaken -= keyCode
+        return taken
+    }
+
+    private fun takesKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (!editor.isInputViewShown) return false
 
         // have to make Back key work as is at very first, or some back operations will be blocked
@@ -119,48 +127,72 @@ class PhysicalKeyInput(
             return false
         }
 
+        // without libchewing every key types straight into the text field, as Android has it
+        if (!host.isChewingConnected) return false
+
         if (handlers[keyCode]?.onKeyDown(host, keyCode, event) == true) return true
 
-        if (event != null && event.isPrintingKey) {
-            // if a printing key has been pressed, assume that user have a physical keyboard connected anyway...
-            if (!physicalKeyboard.isPresent) {
-                physicalKeyboard.isPresent = true
-                editor.physicalKeyboardDetected()
-            }
-            onPrintingKeyDown(event)
-            return true
+        // Volume, Tab, Forward Delete and the like: Android hands them to the text field itself.
+        if (event == null || !event.isPrintingKey) return false
+
+        // if a printing key has been pressed, assume that user have a physical keyboard connected anyway...
+        if (!physicalKeyboard.isPresent) {
+            physicalKeyboard.isPresent = true
+            editor.physicalKeyboardDetected()
+        }
+        return takesPrintingKeyDown(event)
+    }
+
+    // A shortcut we have no use for, Ctrl-F or Alt-Tab say, is the text field's to answer.
+    private fun takesPrintingKeyDown(event: KeyEvent): Boolean = when {
+        event.isNumPadKey() -> {
+            typeNumPadKeyDown(event)
+            true
         }
 
-        // pass-through other KeyEvent, or we will make some physical keys like volume keys invalid
-        if (event != null) {
-            editor.inputConnection?.sendKeyEvent(event)
+        event.keyCode == KEYCODE_I && event.isAltPressed -> {
+            editor.showInputMethodPicker()
+            true
         }
-        return false
+
+        event.isCtrlPressed -> handleCtrlKeySequence(event)
+        // Alt or Meta held, and the key types nothing with it: a shortcut, not a character
+        (event.isAltPressed || event.isMetaPressed) && event.unicodeChar == 0 -> false
+        else -> {
+            onPrintingKeyDown(event)
+            true
+        }
     }
 
     /** @return whether the key was taken; otherwise the service falls back to Android's handling. */
     fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         Log.d(logTag, "onKeyUp()")
 
-        if (!editor.isInputViewShown) return false
-        if (keyCode == KeyEvent.KEYCODE_BACK) return false
+        val downTaken = keysTaken.remove(keyCode)
 
-        if (handlers[keyCode]?.onKeyUp(host, keyCode, event) == true) return true
-
-        if (event?.isPrintingKey == true) {
-            // Detect if a candidate had been chosen by user
-            if (keyboardController.currentLayout == Layout.CANDIDATES) {
-                keyboardController.candidateKeySelected()
-            }
+        // the text field had the key go down, so it has it come up too
+        if (downTaken && event != null && event.isNumPadKey()) {
+            editor.sendKeyEventToField(event)
             return true
         }
-        return false
+
+        if (!editor.isInputViewShown || !host.isChewingConnected) return downTaken
+        if (keyCode == KeyEvent.KEYCODE_BACK) return false
+
+        val handlerTook = handlers[keyCode]?.onKeyUp(host, keyCode, event) == true
+        if (!downTaken) return handlerTook
+
+        // Detect if a candidate had been chosen by user
+        if (event?.isPrintingKey == true && keyboardController.currentLayout == Layout.CANDIDATES) {
+            keyboardController.candidateKeySelected()
+        }
+        return true
     }
 
     /** @return whether the key was taken; otherwise the service falls back to Android's handling. */
     fun onKeyLongPress(keyCode: Int, event: KeyEvent?): Boolean {
         Log.d(logTag, "onKeyLongPress()")
-        if (!editor.isInputViewShown) return false
+        if (!editor.isInputViewShown || !host.isChewingConnected) return false
         return handlers[keyCode]?.onKeyLongPress(host, keyCode, event) == true
     }
 
@@ -189,18 +221,15 @@ class PhysicalKeyInput(
             keyboardController.switchToCompactLayout()
         }
 
-        if (handleNumPadKey(event)) return
         if (handleGraveKeyForSymbols(event)) return
-        if (handleAltIForImePicker(event)) return
 
-        var keyPressed: Char = event.unicodeChar.toChar()
-
-        if (uiState.shiftKeyState.isActive) {
-            editor.inputConnection?.sendKeyEvent(KeyEvent(ACTION_DOWN, KEYCODE_SHIFT_LEFT))
-            keyPressed = event.getUnicodeChar(META_SHIFT_ON).toChar()
+        // The on-screen Shift only changes the character typed: the text field is told nothing
+        // of it, so no Shift is left held down there.
+        var keyPressed: Char = if (uiState.shiftKeyState.isActive) {
+            event.getUnicodeChar(META_SHIFT_ON).toChar()
+        } else {
+            event.unicodeChar.toChar()
         }
-
-        if (handleCtrlKeySequence(event)) return
 
         // If in candidate selection window, the selection keys have to be mapped to DVORAK layout
         // TODO: This should be resolved in the future, in libchewing.
@@ -215,11 +244,14 @@ class PhysicalKeyInput(
         releaseShiftKeyIfNeeded()
     }
 
-    private fun handleNumPadKey(event: KeyEvent): Boolean {
-        if (!event.isNumPadKey()) return false
+    // The numeric keypad types past libchewing, Num Lock and all, but only after what is
+    // waiting in the pre-edit buffer, which goes first so the digits land after it.
+    private fun typeNumPadKeyDown(event: KeyEvent) {
+        if (event.repeatCount == 0 && ChewingBridge.chewing.bufferLen() > 0) {
+            ChewingBridge.chewing.commitPreeditBuf()
+            host.dispatch(ImeAction.UpdateBufferViews)
+        }
         editor.sendKeyEventToField(event)
-        host.dispatch(ImeAction.UpdateBufferViews)
-        return true
     }
 
     private fun handleGraveKeyForSymbols(event: KeyEvent): Boolean {
@@ -230,39 +262,29 @@ class PhysicalKeyInput(
         return false
     }
 
-    private fun handleAltIForImePicker(event: KeyEvent): Boolean {
-        if (event.keyCode == KEYCODE_I && event.isAltPressed) {
-            editor.showInputMethodPicker()
-            return true
-        }
-        return false
-    }
-
+    /** @return whether the Ctrl shortcut was one of ours; the rest are the text field's. */
     private fun handleCtrlKeySequence(event: KeyEvent): Boolean {
-        if (!event.isCtrlPressed) return false
-        editor.inputConnection?.apply {
-            when (event.keyCode) {
-                KEYCODE_A -> performContextMenuAction(android.R.id.selectAll)
-                KEYCODE_Z -> performContextMenuAction(android.R.id.undo)
-                KEYCODE_X -> performContextMenuAction(android.R.id.cut)
-                KEYCODE_C -> performContextMenuAction(android.R.id.copy)
-                KEYCODE_V -> performContextMenuAction(android.R.id.paste)
-                KEYCODE_R -> performContextMenuAction(android.R.id.redo)
-            }
-        }
+        val menuAction = CTRL_SHORTCUTS[event.keyCode] ?: return false
+        editor.inputConnection?.performContextMenuAction(menuAction)
         return true
     }
 
     private fun releaseShiftKeyIfNeeded() {
         if (uiState.shiftKeyState.isActive && !uiState.shiftKeyState.isLocked) {
             Log.d(logTag, "Release Shift key")
-            releaseShiftKey()
+            keyboardController.releaseShiftKey()
         }
     }
 
-    /** Lets go of the on-screen Shift, and of the one held down in the text field for it. */
-    fun releaseShiftKey() {
-        keyboardController.releaseShiftKey()
-        editor.inputConnection?.sendKeyEvent(KeyEvent(ACTION_UP, KEYCODE_SHIFT_LEFT))
+    private companion object {
+        // the editing shortcuts we carry out through the text field's context menu
+        val CTRL_SHORTCUTS: Map<Int, Int> = mapOf(
+            KEYCODE_A to android.R.id.selectAll,
+            KEYCODE_Z to android.R.id.undo,
+            KEYCODE_X to android.R.id.cut,
+            KEYCODE_C to android.R.id.copy,
+            KEYCODE_V to android.R.id.paste,
+            KEYCODE_R to android.R.id.redo,
+        )
     }
 }

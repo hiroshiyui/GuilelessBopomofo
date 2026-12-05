@@ -86,7 +86,8 @@ enum class ConversionEngines(val mode: Int) {
 
 // All access to ChewingBridge.chewing must be from the main thread. InputMethodService
 // callbacks, and the ImeAction handling they lead to, satisfy this requirement. The
-// underlying native ChewingContext is not thread-safe.
+// underlying native ChewingContext is not thread-safe. Constructing it never throws: if the
+// native library cannot be loaded, Chewing.connect() says so.
 object ChewingBridge {
     val chewing: Chewing = Chewing()
 
@@ -95,7 +96,9 @@ object ChewingBridge {
     /**
      * Asks to be told when libchewing has been given a fresh context, without the settings
      * the input method put on the old one. The settings screens do that, whether or not the
-     * input method is running; it listens while it is. Listeners are called on the main thread.
+     * input method is running; it listens while it is. Should the fresh context fail to open,
+     * listeners are told all the same, and find [Chewing.context] at 0. Listeners are called
+     * on the main thread.
      */
     fun addReconnectListener(listener: () -> Unit) {
         reconnectListeners += listener
@@ -106,7 +109,7 @@ object ChewingBridge {
         reconnectListeners -= listener
     }
 
-    /** Called by [ChewingUtil] once a fresh context is connected. */
+    /** Called by [ChewingUtil] once the old context is replaced, or gone for want of a fresh one. */
     internal fun notifyReconnected() {
         // a listener may remove itself while being called
         reconnectListeners.toList().forEach { it() }

@@ -70,6 +70,9 @@ object ChewingUtil {
 
     private const val DATA_VERSION_FILE = "data_appversion.txt"
 
+    // A dictionary is copied under this suffix, and renamed into place only once whole.
+    private const val PARTIAL_FILE_SUFFIX = ".partial"
+
     // 「常用符號」is the third entry of the symbol picker. The selection keys are not
     // guaranteed to be 0-9, so reaching for it by index is the safer way.
     private const val FREQUENTLY_USED_SYMBOLS_INDEX = 2
@@ -80,11 +83,18 @@ object ChewingUtil {
     /**
      * Connects libchewing if nothing has yet, installing the dictionaries first if need be.
      * The settings screens call this, as they may run without the input method.
+     *
+     * @throws Chewing.ChewingInitException if the dictionaries cannot be installed, or
+     * libchewing cannot start properly.
      */
     fun ensureChewingConnected(context: Context) {
         if (ChewingBridge.chewing.context != 0L) return
         val dataPath = context.applicationInfo.dataDir
-        setupChewingData(context, dataPath)
+        try {
+            setupChewingData(context, dataPath)
+        } catch (exception: IOException) {
+            throw Chewing.ChewingInitException("Unable to install the dictionaries", exception)
+        }
         connect(dataPath)
     }
 
@@ -113,13 +123,16 @@ object ChewingUtil {
             Log.e(logTag, "libchewing fell back to a context without dictionaries.")
         }
         ChewingBridge.chewing.delete()
-        throw Chewing.ChewingInitException
+        throw Chewing.ChewingInitException("libchewing started without its dictionaries")
     }
 
     /**
      * Flushes the chewing context to persist user phrases to disk.
      * This deletes the current context and reconnects, forcing libchewing
      * to write out the user dictionary. Call this after adding or removing user phrases.
+     *
+     * @throws Chewing.ChewingInitException if the fresh context cannot be opened; there is
+     * none then, and the input method, if it is running, has been told so.
      */
     fun flushContext(context: Context) {
         reconnect(context.applicationInfo.dataDir)
@@ -127,12 +140,18 @@ object ChewingUtil {
 
     /**
      * Throws away everything libchewing has learned from this user.
+     *
+     * @throws Chewing.ChewingInitException as [flushContext] does.
      */
     fun resetUserPhraseData(context: Context) {
         resetUserPhraseData(context.applicationInfo.dataDir)
     }
 
-    /** [resetUserPhraseData] on the libchewing data under [dataPath], which tests choose. */
+    /**
+     * [resetUserPhraseData] on the libchewing data under [dataPath], which tests choose.
+     *
+     * @throws Chewing.ChewingInitException as [flushContext] does.
+     */
     internal fun resetUserPhraseData(dataPath: String) {
         reconnect(dataPath) { chewingDataDir ->
             File(chewingDataDir, USER_DATA_DIR).deleteRecursively()
@@ -144,6 +163,11 @@ object ChewingUtil {
      * Hands the chewing context back to libchewing and asks for a fresh one, which is the
      * only way to make it write out what it has learned. [whileDisconnected] runs in
      * between, when no context is holding the data files open.
+     *
+     * The listeners in [ChewingBridge] hear of it even when the fresh context cannot be
+     * opened, as the one they knew is gone either way.
+     *
+     * @throws Chewing.ChewingInitException if the fresh context cannot be opened.
      */
     private inline fun reconnect(dataPath: String, whileDisconnected: (File) -> Unit = {}) {
         val wasConnected = ChewingBridge.chewing.context != 0L
@@ -152,18 +176,25 @@ object ChewingUtil {
         val shapeMode = if (wasConnected) ChewingBridge.chewing.getShapeMode() else ShapeMode.HALF.mode
 
         ChewingBridge.chewing.delete()
-        whileDisconnected(File(dataPath))
-        connect(dataPath)
-
-        ChewingBridge.chewing.setChiEngMode(chiEngMode)
-        ChewingBridge.chewing.setShapeMode(shapeMode)
-        // The rest of its settings the input method, if it is running, puts back itself.
-        ChewingBridge.notifyReconnected()
+        try {
+            whileDisconnected(File(dataPath))
+            connect(dataPath)
+            ChewingBridge.chewing.setChiEngMode(chiEngMode)
+            ChewingBridge.chewing.setShapeMode(shapeMode)
+        } finally {
+            // The rest of its settings the input method, if it is running, puts back itself.
+            // Without a context before or after, there is nothing it needs to hear about.
+            if (wasConnected || ChewingBridge.chewing.context != 0L) ChewingBridge.notifyReconnected()
+        }
     }
 
     /**
      * Makes sure the dictionaries under [dataPath] are present and belong to this build of
-     * the app and libchewing, reinstalling them from the assets otherwise.
+     * the app and libchewing, reinstalling them from the assets otherwise. The version
+     * stamp is written only once every dictionary is in place, so an install cut short, by a
+     * full disk say, is tried again on the next start.
+     *
+     * @throws IOException if the dictionaries cannot be installed.
      */
     fun setupChewingData(context: Context, dataPath: String) {
         val chewingDataDir = File(dataPath)
@@ -171,24 +202,19 @@ object ChewingUtil {
         OBSOLETE_DATA_FILES.forEach { File(chewingDataDir, it).delete() }
         prepareLegacyUserPhrasesForMigration(chewingDataDir)
 
-        if (!chewingDataFilesInstalled(dataPath)) {
-            Log.d(logTag, "Install Chewing data files.")
-            installChewingData(context, dataPath)
-        }
-
         // The libchewing revision changes the dictionaries without a new version name.
         val appVersion = "${BuildConfig.VERSION_NAME}+${BuildConfig.CHEWING_REVISION}".toByteArray()
         val chewingDataAppVersionTxt = File(chewingDataDir, DATA_VERSION_FILE)
 
-        if (!chewingDataAppVersionTxt.exists()) {
-            chewingDataAppVersionTxt.appendBytes(appVersion)
-        }
+        if (chewingDataFilesInstalled(dataPath) &&
+            chewingDataAppVersionTxt.exists() &&
+            chewingDataAppVersionTxt.readBytes().contentEquals(appVersion)
+        ) return
 
-        if (!chewingDataAppVersionTxt.readBytes().contentEquals(appVersion)) {
-            Log.d(logTag, "Here comes a new version.")
-            installChewingData(context, dataPath)
-            FileOutputStream(chewingDataAppVersionTxt).use { it.write(appVersion) }
-        }
+        Log.d(logTag, "Install Chewing data files.")
+        chewingDataAppVersionTxt.delete()
+        installChewingData(context, dataPath)
+        chewingDataAppVersionTxt.writeBytes(appVersion)
     }
 
     /**
@@ -216,19 +242,31 @@ object ChewingUtil {
         }
     }
 
+    /**
+     * Copies the dictionaries out of the assets. Each goes to a temporary file first and is
+     * renamed over the old one only when whole, so that a copy cut short never leaves a
+     * truncated dictionary behind to be taken for an installed one.
+     *
+     * @throws IOException if any of them cannot be copied.
+     */
     private fun installChewingData(context: Context, dataPath: String) {
         val chewingDataDir = File(dataPath)
         for (file in DATA_FILES) {
-            val destinationFile = File(chewingDataDir, file)
             Log.d(logTag, "Copying ${file}...")
+            val partialFile = File(chewingDataDir, file + PARTIAL_FILE_SUFFIX)
             try {
                 context.assets.open(file).use { input ->
-                    FileOutputStream(destinationFile).use { output ->
+                    FileOutputStream(partialFile).use { output ->
                         input.copyTo(output)
+                        output.fd.sync()
                     }
                 }
-            } catch (e: Exception) {
-                Log.e(logTag, "Failed to copy $file", e)
+                if (!partialFile.renameTo(File(chewingDataDir, file))) {
+                    throw IOException("Unable to move $file into place")
+                }
+            } finally {
+                // gone already once renamed into place
+                partialFile.delete()
             }
         }
     }
@@ -340,7 +378,7 @@ object ChewingUtil {
      */
     fun handleEnterAction(ime: ImeDispatcher, intent: EnterKeyIntent) {
         if (anyBufferIsNotEmpty()) {
-            ChewingBridge.chewing.commitPreeditBuf(ChewingBridge.chewing.context)
+            ChewingBridge.chewing.commitPreeditBuf()
             ime.dispatch(ImeAction.UpdateBufferViews)
             return
         }

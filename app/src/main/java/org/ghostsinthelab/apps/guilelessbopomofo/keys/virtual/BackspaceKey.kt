@@ -19,7 +19,9 @@
 package org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual
 
 import android.os.SystemClock
+import android.view.KeyEvent
 import org.ghostsinthelab.apps.guilelessbopomofo.ChewingUtil
+import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.VirtualKey
 import org.ghostsinthelab.apps.guilelessbopomofo.utils.Vibratable
@@ -41,12 +43,20 @@ object BackspaceKey : VirtualKey {
     }
 
     override fun onTap(host: ImeHost) {
-        ChewingUtil.handleBackspaceAction(host)
+        backspace(host)
     }
 
     // Deleting goes through libchewing, whose context may only be touched from the main
     // thread; the gesture that repeats this runs there too.
     override fun onRepeat(host: ImeHost) {
-        ChewingUtil.handleBackspaceAction(host)
+        backspace(host)
+    }
+
+    private fun backspace(host: ImeHost) {
+        if (host.isChewingConnected) {
+            ChewingUtil.handleBackspaceAction(host)
+        } else {
+            host.dispatch(ImeAction.SendDownUpKeyEvents(KeyEvent.KEYCODE_DEL))
+        }
     }
 }

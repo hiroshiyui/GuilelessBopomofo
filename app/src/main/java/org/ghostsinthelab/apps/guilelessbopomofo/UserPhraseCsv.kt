@@ -59,6 +59,7 @@ object UserPhraseCsv {
 
     /** The file to back [phrases] up to, header included. */
     fun format(phrases: List<UserPhrase>): String = buildString {
+        // Cells starting with = + - @ are not defused for spreadsheets: a backup must restore exactly.
         append(HEADER).append('\n')
         phrases.forEach {
             append('"').append(escapeField(it.phrase)).append("\",\"")
@@ -100,7 +101,7 @@ object UserPhraseCsv {
             if (line.isBlank()) return@forEachIndexed
 
             val fields = parseLine(line)
-            if (fields.size != FIELDS_PER_ROW) return ParseResult.MalformedRow(lineNumber)
+            if (fields == null || fields.size != FIELDS_PER_ROW) return ParseResult.MalformedRow(lineNumber)
 
             val (phrase, bopomofo) = fields
             if (!isValidPhrase(phrase) || !isValidField(bopomofo, MAX_BOPOMOFO_LENGTH)) {
@@ -133,35 +134,57 @@ object UserPhraseCsv {
 
     private fun escapeField(field: String): String = field.replace("\"", "\"\"")
 
-    private fun parseLine(line: String): List<String> {
+    /**
+     * The fields of [line], or null if it is not well-formed: a quote may only open a field
+     * and close it again right before the next comma or the end of the line, and every quote
+     * opened must be closed.
+     */
+    private fun parseLine(line: String): List<String>? {
         val fields = mutableListOf<String>()
-        val current = StringBuilder()
-        var inQuotes = false
-        var i = 0
-
-        while (i < line.length) {
-            val c = line[i]
-            when {
-                c == '"' && !inQuotes -> inQuotes = true
-                c == '"' && inQuotes -> {
-                    if (i + 1 < line.length && line[i + 1] == '"') {
-                        current.append('"')
-                        i++
-                    } else {
-                        inQuotes = false
-                    }
-                }
-
-                c == ',' && !inQuotes -> {
-                    fields.add(current.toString())
-                    current.clear()
-                }
-
-                else -> current.append(c)
+        var position = 0
+        while (true) {
+            val field = StringBuilder()
+            position = if (line.startsWith("\"", position)) {
+                readQuotedField(line, position + 1, field) ?: return null
+            } else {
+                readPlainField(line, position, field) ?: return null
             }
-            i++
+            fields.add(field.toString())
+            if (position == line.length) return fields
+            if (line[position] != ',') return null
+            position++ // past the comma
         }
-        fields.add(current.toString())
-        return fields
+    }
+
+    // Reads the field that starts after an opening quote at [start] into [field], and returns
+    // where it ends, after its closing quote; null if it is never closed.
+    private fun readQuotedField(line: String, start: Int, field: StringBuilder): Int? {
+        var position = start
+        while (position < line.length) {
+            val c = line[position]
+            when {
+                c != '"' -> field.append(c)
+                line.startsWith("\"", position + 1) -> {
+                    field.append('"')
+                    position++ // a doubled quote stands for one
+                }
+
+                else -> return position + 1
+            }
+            position++
+        }
+        return null
+    }
+
+    // Reads the unquoted field from [start] into [field], and returns where it ends, at the
+    // next comma or the end of the line; null if a quote turns up inside it.
+    private fun readPlainField(line: String, start: Int, field: StringBuilder): Int? {
+        var position = start
+        while (position < line.length && line[position] != ',') {
+            if (line[position] == '"') return null
+            field.append(line[position])
+            position++
+        }
+        return position
     }
 }

@@ -50,7 +50,8 @@ class KeyboardController(
 ) {
     private val logTag: String = "KeyboardController"
 
-    private var lastChewingCursor: Int = 0
+    // where libchewing's cursor was when the candidates last showed; NO_CURSOR starts afresh
+    private var lastChewingCursor: Int = NO_CURSOR
     private var currentCandidatesList: Int = 0
 
     var currentLayout: Layout
@@ -320,8 +321,8 @@ class KeyboardController(
     fun returnToMainLayout() {
         if (currentLayout in SUB_LAYOUTS) {
             ChewingBridge.chewing.candClose()
-            // reset last cursor position
-            lastChewingCursor = 0
+            // the next candidates start from the longest phrase again, wherever the cursor is
+            lastChewingCursor = NO_CURSOR
         }
         switchToMainLayout()
     }
@@ -346,15 +347,17 @@ class KeyboardController(
         private val KEY_PREFERENCES = setOf(USER_KEY_BUTTON_HEIGHT, USER_ENABLE_IME_SWITCH, USER_OUTLINE_KEYS)
 
         // The preferences the keyboards are built from; a change to any means switching again.
+        // Those in KEY_PREFERENCES need no switch, and are applied before this is looked at.
         private val LAYOUT_PREFERENCES = setOf(
             USER_SOFT_KEYBOARD_LAYOUT,
             USER_PHYSICAL_KEYBOARD_LAYOUT,
             USER_DISPLAY_HSU_QWERTY_LAYOUT,
             USER_DISPLAY_ETEN26_QWERTY_LAYOUT,
-            USER_KEY_BUTTON_HEIGHT,
-            USER_ENABLE_IME_SWITCH,
             USER_ENABLE_DOUBLE_TOUCH_IME_SWITCH,
         )
+
+        // No cursor position libchewing has: the candidates were never shown, or were put away.
+        private const val NO_CURSOR = -1
 
         // The layouts one can leave the keyboard from, rather than merely stepping back
         // into the main one.

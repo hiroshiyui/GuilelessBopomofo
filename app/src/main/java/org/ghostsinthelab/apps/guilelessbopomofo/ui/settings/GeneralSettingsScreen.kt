@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,11 +94,17 @@ fun GeneralSettingsScreen(modifier: Modifier = Modifier) {
     }
     val imeSystemSettingsIntent = remember { Intent(Settings.ACTION_INPUT_METHOD_SETTINGS) }
 
-    LaunchedEffect(Unit) {
-        if (!serviceEnabled) {
+    // Sent to the system settings once only, not each time this tab or the activity comes back.
+    var enablePrompted by rememberSaveable { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        // It may have been switched on or off elsewhere while the app was away.
+        serviceEnabled = isGuilelessBopomofoEnabled(context)
+        if (!serviceEnabled && !enablePrompted) {
+            enablePrompted = true
             Toast.makeText(context, R.string.please_enable_guileless_bopomofo_first, Toast.LENGTH_LONG).show()
             imeSystemSettingsLauncher.launch(imeSystemSettingsIntent)
         }
+        onPauseOrDispose {}
     }
 
     SettingsScreen(modifier) {

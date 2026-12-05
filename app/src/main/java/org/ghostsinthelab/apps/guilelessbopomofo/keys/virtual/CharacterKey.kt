@@ -18,7 +18,6 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual
 
-import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoService
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.VirtualKey
@@ -27,7 +26,7 @@ import org.ghostsinthelab.apps.guilelessbopomofo.keys.VirtualKey
 class CharacterKey(private val keyCodeString: String) : VirtualKey {
     // Everything happens on the way down, so that fast typing never waits for a finger to lift.
     override fun onDown(host: ImeHost) {
-        performVibration(host.context, GuilelessBopomofoService.userHapticFeedbackStrength)
+        performVibration(host.context, host.hapticFeedbackStrength)
         host.dispatch(ImeAction.PrintingKeyDown(keyCodeString))
     }
 }

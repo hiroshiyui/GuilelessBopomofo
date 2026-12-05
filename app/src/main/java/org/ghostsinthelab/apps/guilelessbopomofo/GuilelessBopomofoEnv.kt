@@ -18,11 +18,9 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo
 
-/** The names of the shared preferences, and the little device state that is global. */
+/** The names of the shared preferences. */
 object GuilelessBopomofoEnv {
     const val APP_SHARED_PREFERENCES: String = "GuilelessBopomofoService"
-    @Volatile
-    var deviceIsEmulator: Boolean = false
 
     // Put registered shared preferences keys here:
     const val SAME_HAPTIC_FEEDBACK_TO_FUNCTION_BUTTONS : String = "same_haptic_feedback_to_function_buttons"

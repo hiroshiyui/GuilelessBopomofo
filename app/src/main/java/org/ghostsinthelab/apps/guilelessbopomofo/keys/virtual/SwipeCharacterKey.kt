@@ -18,7 +18,6 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual
 
-import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoService
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.SwipeDirection
@@ -35,7 +34,7 @@ class SwipeCharacterKey(private val spec: SwipeKeySpec) : VirtualKey {
     override val detectsSwipes: Boolean = true
 
     override fun onDown(host: ImeHost) {
-        performVibration(host.context, GuilelessBopomofoService.userHapticFeedbackStrength)
+        performVibration(host.context, host.hapticFeedbackStrength)
     }
 
     override fun onTap(host: ImeHost) {

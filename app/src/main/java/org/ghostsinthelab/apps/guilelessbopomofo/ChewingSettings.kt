@@ -50,8 +50,8 @@ class ChewingSettings(
      * Installs the dictionaries if need be, connects libchewing and sets it up for Bopomofo.
      *
      * @throws java.io.IOException if the dictionaries cannot be installed.
-     * @throws Chewing.ChewingInitException if libchewing cannot open a context.
-     * @throws UnsatisfiedLinkError if the native library cannot be loaded.
+     * @throws Chewing.ChewingInitException if the native library could not be loaded, or
+     * libchewing cannot open a context.
      */
     fun initialize(context: Context) {
         val dataPath = context.applicationInfo.dataDir
@@ -128,9 +128,8 @@ class ChewingSettings(
     }
 
     private fun applySelectionKeys() {
-        sharedPreferences.getString(USER_CANDIDATE_SELECTION_KEYS_OPTION, SelectionKeys.NUMBER_ROW.set)?.let {
-            ChewingBridge.chewing.setSelKey(SelectionKeys.valueOf(it).keys, CANDIDATES_PER_PAGE)
-        }
+        val keys = selectionKeysFor(sharedPreferences.getString(USER_CANDIDATE_SELECTION_KEYS_OPTION, null)).keys
+        ChewingBridge.chewing.setSelKey(keys, keys.size)
     }
 
     /**
@@ -157,5 +156,12 @@ class ChewingSettings(
         private const val OPTION_LEARN_FROM_TYPING = "chewing.auto_learn_user_history"
         private const val OPTION_LEARN_NEW_WORDS = "chewing.auto_learn_new_words"
         private const val OPTION_CYCLE_FIRST_N_SELECTS = "chewing.cycle_first_n_selects"
+
+        /**
+         * The selection keys a stored preference names, or the number row for anything
+         * unheard of, such as a value an older or newer build left behind.
+         */
+        internal fun selectionKeysFor(stored: String?): SelectionKeys =
+            SelectionKeys.entries.find { it.set == stored } ?: SelectionKeys.NUMBER_ROW
     }
 }

@@ -173,6 +173,7 @@
     <string name="bopomofo_keyboard_layout_workman">Workman配列</string>
     <string name="user_phrase_manager_title">ユーザー辞書管理</string>
     <string name="no_user_phrases">ユーザーフレーズがありません</string>
+    <string name="user_phrases_chewing_unavailable">新酷音ライブラリを起動できないため、現在ユーザーフレーズを管理できません。しばらくしてから再度お試しください。問題が続く場合は、アプリを再インストールしてください。</string>
     <string name="search_user_phrases_hint">フレーズまたは注音を検索</string>
     <string name="search_user_phrases_no_results">一致するフレーズが見つかりません</string>
     <string name="add_user_phrase">追加</string>

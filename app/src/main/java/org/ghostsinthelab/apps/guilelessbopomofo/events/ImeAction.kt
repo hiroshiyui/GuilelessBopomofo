@@ -26,6 +26,12 @@ import org.ghostsinthelab.apps.guilelessbopomofo.enums.Layout
  * [ImeDispatcher], which the input method service implements.
  */
 sealed interface ImeAction {
+    /**
+     * Whether carrying it out takes libchewing. Without libchewing, when it failed to start,
+     * the input method drops those actions, and still carries out the others.
+     */
+    val needsLibchewing: Boolean get() = true
+
     /** A candidate was tapped on screen. */
     data class CandidateButtonSelected(val candidate: Candidate) : ImeAction
     /** libchewing has [text] ready to go into the text field. */
@@ -37,7 +43,9 @@ sealed interface ImeAction {
      * @param lineBreakInMultiLineFields whether a multiple line field gets a line break
      * rather than the action it declares, see [org.ghostsinthelab.apps.guilelessbopomofo.enums.EnterKeyIntent].
      */
-    data class EnterKeyDownWhenBufferIsEmpty(val lineBreakInMultiLineFields: Boolean) : ImeAction
+    data class EnterKeyDownWhenBufferIsEmpty(val lineBreakInMultiLineFields: Boolean) : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
     /** The panel changed; whatever sits around it may need to change too. */
     data object KeyboardLayoutSwitched : ImeAction
     /** Back to the main keyboard from the candidates or the symbols. */
@@ -47,15 +55,25 @@ sealed interface ImeAction {
     /** An on-screen character key went down; [keyCodeString] names the [android.view.KeyEvent] key code. */
     data class PrintingKeyDown(val keyCodeString: String) : ImeAction
     /** Put the keyboard away, if the current panel allows it. */
-    data object RequestHideIme : ImeAction
+    data object RequestHideIme : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
+    /** Show the system's list of keyboards to switch to. */
+    data object ShowInputMethodPicker : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
     /** Send a key press straight to the text field, past libchewing. */
-    data class SendDownUpKeyEvents(val keycode: Int) : ImeAction
+    data class SendDownUpKeyEvents(val keycode: Int) : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
     /** An English suggestion was tapped. */
     data class SuggestionSelected(val word: String) : ImeAction
     /** Show [layout]. */
     data class SwitchToLayout(val layout: Layout) : ImeAction
     /** Hand over to the next input method the user has enabled. */
-    data object SwitchToNextInputMethod : ImeAction
+    data object SwitchToNextInputMethod : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
     /** Switch the alphanumerical keyboard between half-width and full-width characters. */
     data object ToggleFullOrHalfWidthMode : ImeAction
     /** Switch between Bopomofo and alphanumerical input. */

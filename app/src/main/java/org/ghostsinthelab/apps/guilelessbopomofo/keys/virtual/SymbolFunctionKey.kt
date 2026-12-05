@@ -26,8 +26,6 @@ import org.ghostsinthelab.apps.guilelessbopomofo.utils.Vibratable
 
 /** The key that opens the symbol picker. */
 object SymbolFunctionKey : VirtualKey {
-    override val detectsDoubleTap: Boolean = true
-
     override fun onDown(host: ImeHost) {
         performVibration(host.context, Vibratable.VibrationStrength.NORMAL)
     }

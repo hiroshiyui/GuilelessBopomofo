@@ -19,33 +19,41 @@
 package org.ghostsinthelab.apps.guilelessbopomofo
 
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 
 /**
  * The JNI face of libchewing: one native context, kept as a raw pointer in [context], and
- * the C API as `external` functions that default to it. Loading the native library happens
- * on construction; everything here must be called from the main thread, as the context is
- * not thread-safe.
+ * the C API as `external` functions that default to it. The native library is loaded on
+ * construction, but a failure to load it is only remembered, for [connect] to report, so
+ * that constructing this never throws. [context] then stays 0, and every `external` here
+ * would throw [UnsatisfiedLinkError]: callers check [context], or [isLibraryLoaded], before
+ * calling one. Everything here must be called from the main thread, as the context is not
+ * thread-safe.
  */
 class Chewing {
     private val logTag = "Chewing"
 
-    // Chewing context pointer, represent its address as a Long
-    var context: Long = 0
-
-    init {
-        try {
-            System.loadLibrary("libchewing_android_jni")
-        } catch (exception: UnsatisfiedLinkError) {
-            Log.e(logTag, "Failed to load native library", exception)
-            throw ChewingInitException
-        }
+    // Why the native library could not be loaded, or null once it is.
+    private val libraryLoadFailure: UnsatisfiedLinkError? = try {
+        System.loadLibrary("libchewing_android_jni")
+        null
+    } catch (exception: UnsatisfiedLinkError) {
+        Log.e(logTag, "Failed to load native library", exception)
+        exception
     }
+
+    /** Whether the native library is there to call into at all. */
+    val isLibraryLoaded: Boolean
+        get() = libraryLoadFailure == null
+
+    // Chewing context pointer, represent its address as a Long; only connect() and delete()
+    // change it, so that a context is never dropped without being handed back. Tests set it
+    // to 0 to play a libchewing that failed to start.
+    var context: Long = 0
+        @VisibleForTesting internal set
 
     /** The native library could not be loaded, or libchewing could not open a context. */
-    object ChewingInitException : Throwable() {
-        private fun readResolve(): Any = ChewingInitException
-        override val message: String = "Unable to initialize Chewing"
-    }
+    class ChewingInitException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
     private external fun chewingNew(dataPath: String): Long
     external fun ack(chewingCtx: Long = context): Int
@@ -84,14 +92,13 @@ class Chewing {
     external fun configHasOption(option: String, chewingCtx: Long = context): Int
     external fun configSetInt(option: String, value: Int, chewingCtx: Long = context): Int
     external fun configSetStr(option: String, value: String, chewingCtx: Long = context): Int
-    external fun convKBStr2Num(keyboardString: String): Int
+    @JvmName("convKBStr2Num")
+    private external fun nativeConvKBStr2Num(keyboardString: String): Int
     external fun cursorCurrent(chewingCtx: Long = context): Int
     // delete(): destroys the ChewingContext (wraps chewing_delete)
     // The JNI entry point is still Chewing.delete; Kotlin callers go through delete() below.
     @JvmName("delete")
     private external fun nativeDelete(chewingCtx: Long)
-    // free(): frees individual resources returned by libchewing (wraps chewing_free)
-    external fun free(resourcePtr: Long)
     external fun getCandPerPage(chewingCtx: Long = context): Int
     external fun getChiEngMode(chewingCtx: Long = context): Int
     external fun getEasySymbolInput(chewingCtx: Long = context): Int
@@ -127,23 +134,41 @@ class Chewing {
     external fun userphraseAdd(phrase: String, bopomofo: String, chewingCtx: Long = context): Int
     external fun userphraseRemove(phrase: String, bopomofo: String, chewingCtx: Long = context): Int
     external fun userphraseLookup(phrase: String, bopomofo: String, chewingCtx: Long = context): Int
-    external fun version(): String
+    @JvmName("version")
+    private external fun nativeVersion(): String
+
+    /** libchewing's version, or an empty string if the native library could not be loaded. */
+    @JvmName("versionOrEmpty")
+    fun version(): String = if (isLibraryLoaded) nativeVersion() else ""
+
+    /**
+     * The keyboard type libchewing numbers [keyboardString] as, or 0, its default Dachen
+     * keyboard, if the native library could not be loaded.
+     */
+    @JvmName("convKBStr2NumOrDefault")
+    fun convKBStr2Num(keyboardString: String): Int =
+        if (isLibraryLoaded) nativeConvKBStr2Num(keyboardString) else 0
 
     /**
      * Opens a context on the data in [dataPath], first handing back any context still open,
      * which would otherwise be leaked.
+     *
+     * @throws ChewingInitException if the native library could not be loaded, or libchewing
+     * cannot open a context in [dataPath].
      */
-    /** @throws ChewingInitException if libchewing cannot open a context in [dataPath]. */
     fun connect(dataPath: String): Long {
+        libraryLoadFailure?.let { throw ChewingInitException("Unable to load the native library", it) }
         delete()
         context = chewingNew(dataPath)
-        if (context == 0L) throw ChewingInitException
+        if (context == 0L) throw ChewingInitException("Unable to open a Chewing context")
         return context
     }
 
     /**
      * Hands the context back to libchewing, and forgets it: the pointer is freed native
      * memory from here on, and [context] being 0 is what everyone else checks before using it.
+     * Without a context, as always when the native library could not be loaded, it does
+     * nothing.
      */
     fun delete() {
         if (context == 0L) return

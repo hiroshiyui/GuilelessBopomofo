@@ -16,15 +16,24 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package org.ghostsinthelab.apps.guilelessbopomofo.keys.physical
+package org.ghostsinthelab.apps.guilelessbopomofo
 
-import android.view.KeyEvent
-import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
+import org.ghostsinthelab.apps.guilelessbopomofo.enums.SelectionKeys
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
-/** Left Alt: tracked so that its long press can be told apart, and otherwise kept from the text field. */
-class LeftAlt : PhysicalKeyHandler {
-    override fun onKeyDown(host: ImeHost, keyCode: Int, event: KeyEvent?): Boolean {
-        event?.startTracking()
-        return true
+class ChewingSettingsTest {
+
+    @Test
+    fun selectionKeysFor_readsEveryStoredSet() {
+        SelectionKeys.entries.forEach { entry ->
+            assertEquals(entry, ChewingSettings.selectionKeysFor(entry.set))
+        }
+    }
+
+    @Test
+    fun selectionKeysFor_fallsBackToTheNumberRow() {
+        assertEquals(SelectionKeys.NUMBER_ROW, ChewingSettings.selectionKeysFor("NO_SUCH_ROW"))
+        assertEquals(SelectionKeys.NUMBER_ROW, ChewingSettings.selectionKeysFor(null))
     }
 }

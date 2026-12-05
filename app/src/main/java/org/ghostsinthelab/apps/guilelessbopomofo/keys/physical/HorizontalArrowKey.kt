@@ -27,12 +27,14 @@ import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 
 /**
  * The `Left` and `Right` keys, which walk the cursor through the pre-edit buffer one
- * character at a time, or jump to either end of it when `Ctrl` is held down.
+ * character at a time, or jump to either end of it when `Ctrl` is held down. With nothing
+ * in the buffers, `Ctrl` + arrow is the text field's word jump, and left to it.
  */
 abstract class HorizontalArrowKey(private val direction: DirectionKey) : PhysicalKeyHandler {
     override fun onKeyDown(host: ImeHost, keyCode: Int, event: KeyEvent?): Boolean {
         // simulate Ctrl-Left as Home key, Ctrl-Right as End key
         if (event?.isCtrlPressed == true && ChewingUtil.candidateWindowClosed()) {
+            if (!ChewingUtil.anyBufferIsNotEmpty()) return false
             when (direction) {
                 DirectionKey.LEFT -> ChewingBridge.chewing.handleHome()
                 DirectionKey.RIGHT -> ChewingBridge.chewing.handleEnd()

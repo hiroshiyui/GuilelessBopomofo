@@ -54,7 +54,6 @@ import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_ENABL
 import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_FULLSCREEN_WHEN_IN_LANDSCAPE
 import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_FULLSCREEN_WHEN_IN_PORTRAIT
 import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_HAPTIC_FEEDBACK_STRENGTH
-import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.deviceIsEmulator
 import org.ghostsinthelab.apps.guilelessbopomofo.buffers.PreEditBuffer
 import org.ghostsinthelab.apps.guilelessbopomofo.enums.DirectionKey
 import org.ghostsinthelab.apps.guilelessbopomofo.enums.Layout
@@ -116,11 +115,11 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         }
 
         override fun typingHalfWidthEnglish(): Boolean =
-            ChewingBridge.chewing.context != 0L &&
+            isChewingConnected &&
                     ChewingBridge.chewing.getChiEngMode() == ChiEngMode.SYMBOL.mode &&
                     ChewingBridge.chewing.getShapeMode() == ShapeMode.HALF.mode
 
-        override fun buffersAreEmpty(): Boolean = !ChewingUtil.anyBufferIsNotEmpty()
+        override fun buffersAreEmpty(): Boolean = !isChewingConnected || !ChewingUtil.anyBufferIsNotEmpty()
     }
     private lateinit var keyboardController: KeyboardController
     private val preEditBuffer = PreEditBuffer(uiState, this)
@@ -140,8 +139,25 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val savedStateRegistry: SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
 
-    // one instance, so that the very listener added is the one removed
+    // one instance each, so that the very listener added is the one removed
     private val clearWordHistory: () -> Unit = { englishSuggestions.clearHistory() }
+    private val chewingReconnected: () -> Unit = { onChewingReconnected() }
+
+    // Phone and number fields type in alphanumerical mode; the mode the user had goes back
+    // on with the next field of another kind.
+    private val numberFieldMode = NumberFieldMode(
+        currentMode = { ChewingBridge.chewing.getChiEngMode() },
+        setMode = { ChewingBridge.chewing.setChiEngMode(it) },
+    )
+
+    // The emulator pretends to have a hardware keyboard, which would hide the on-screen one.
+    private val deviceIsEmulator: Boolean by lazy {
+        Build.MANUFACTURER == "Google" && Build.BOARD.startsWith("goldfish_")
+    }
+
+    // How strongly the character keys vibrate; the keys read it through ImeHost.
+    override var hapticFeedbackStrength: Int = defaultHapticFeedbackStrength
+        private set
 
     private val englishSuggestions = EnglishSuggestions(
         EnglishPrediction(
@@ -166,7 +182,17 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         actions.dispatch(action)
     }
 
-    private fun handle(action: ImeAction) = when (action) {
+    private fun handle(action: ImeAction) {
+        // Without libchewing the keyboard still draws itself, and the keys that can type
+        // straight into the text field do; whatever needs libchewing is let go.
+        if (action.needsLibchewing && !isChewingConnected) {
+            Log.w(logTag, "${action::class.simpleName} dropped: libchewing is not connected")
+            return
+        }
+        carryOut(action)
+    }
+
+    private fun carryOut(action: ImeAction) = when (action) {
         is ImeAction.UpdateBufferViews -> onUpdateBufferViews()
         is ImeAction.KeyboardLayoutSwitched -> onKeyboardLayoutSwitched()
         is ImeAction.SuggestionSelected -> onSuggestionSelected(action)
@@ -178,6 +204,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         is ImeAction.ExitKeyboardSubLayouts -> onExitKeyboardSubLayouts()
         is ImeAction.CommitTextInChewingCommitBuffer -> onCommitTextInChewingCommitBuffer(action)
         is ImeAction.SwitchToNextInputMethod -> onSwitchToNextInputMethod()
+        is ImeAction.ShowInputMethodPicker -> serviceEditor.showInputMethodPicker()
         is ImeAction.SendDownUpKeyEvents -> onSendDownUpKeyEvents(action)
         is ImeAction.CandidateButtonSelected -> onCandidateButtonSelected(action)
         is ImeAction.PrintingKeyDown -> onPrintingKeyDown(action)
@@ -192,9 +219,6 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
 
     companion object {
         val defaultHapticFeedbackStrength: Int = Vibratable.VibrationStrength.NORMAL.strength
-
-        @Volatile
-        var userHapticFeedbackStrength: Int = Vibratable.VibrationStrength.NORMAL.strength
     }
 
     override fun onCreate() {
@@ -202,10 +226,6 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         super.onCreate()
         savedStateRegistryController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-
-        if (Build.MANUFACTURER == "Google" && Build.BOARD.startsWith("goldfish_")) {
-            deviceIsEmulator = true
-        }
 
         // set Back key disposition
         backDisposition = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -221,8 +241,6 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
 
         try {
             chewingSettings.initialize(this)
-        } catch (exception: UnsatisfiedLinkError) {
-            reportChewingInitFailure("Failed to load native library", exception)
         } catch (exception: Chewing.ChewingInitException) {
             reportChewingInitFailure("Failed to initialize Chewing", exception)
         } catch (exception: IOException) {
@@ -230,11 +248,11 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         }
 
         // Listen only once initialized, so that a reconnection never finds a half-built service.
-        ChewingBridge.addReconnectListener(::onChewingReconnected)
+        ChewingBridge.addReconnectListener(chewingReconnected)
         // the settings can clear the learned English words while we hold them
         WordHistoryVault.addClearListener(clearWordHistory)
 
-        userHapticFeedbackStrength =
+        hapticFeedbackStrength =
             sharedPreferences.getInt(USER_HAPTIC_FEEDBACK_STRENGTH, defaultHapticFeedbackStrength)
 
         englishSuggestions.isEnabled = sharedPreferences.getBoolean(USER_ENABLE_ENGLISH_PREDICTION, false)
@@ -299,25 +317,37 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
             (resources.configuration.keyboard == Configuration.KEYBOARD_QWERTY) && (resources.configuration.hardKeyboardHidden ==
                     Configuration.HARDKEYBOARDHIDDEN_NO) && (!deviceIsEmulator)
 
-        // re-apply the conversion engine to match the just-detected keyboard state
-        chewingSettings.applyConversionEngine()
-
-        // if the input type is phone or number, switch to symbol (alphanumeric) mode
-        val inputType = info?.inputType?.and(InputType.TYPE_MASK_CLASS)
-        if (inputType == InputType.TYPE_CLASS_PHONE || inputType == InputType.TYPE_CLASS_NUMBER) {
-            ChewingBridge.chewing.setChiEngMode(ChiEngMode.SYMBOL.mode)
-        }
-
         englishSuggestions.onStartInput(info?.inputType, info?.imeOptions)
         uiState.inPasswordField = info?.inputType?.let(EnglishWords::isPasswordField) ?: false
-        chewingSettings.applyLearningFor(info)
 
         // the on-screen Enter shows what it will do in this text field
         uiState.enterKeyBehavior = enterKeyBehavior(info, lineBreakInMultiLineFields = true)
 
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
-        keyboardController.switchToLayout(Layout.MAIN)
+        // without libchewing the keyboard shows as it is, and tells nothing it cannot know
+        if (!isChewingConnected) return
+
+        // re-apply the conversion engine to match the just-detected keyboard state
+        chewingSettings.applyConversionEngine()
+        // phone and number fields type in symbol (alphanumeric) mode, the others in the user's
+        numberFieldMode.onStartInput(info?.inputType)
+        chewingSettings.applyLearningFor(info)
+
+        // closes whatever candidates were left open, as well as showing the main keyboard
+        keyboardController.returnToMainLayout()
+        dispatch(ImeAction.UpdateBufferViews)
+    }
+
+    // The text field is left for good: whatever was being typed for it goes, unseen and
+    // unlearned, rather than end up in the next text field, or another app.
+    override fun onFinishInput() {
+        super.onFinishInput()
+        Log.d(logTag, "onFinishInput()")
+        if (!isChewingConnected) return
+        ChewingBridge.chewing.candClose()
+        ChewingBridge.chewing.cleanPreeditBuf()
+        ChewingBridge.chewing.cleanBopomofoBuf()
         dispatch(ImeAction.UpdateBufferViews)
     }
 
@@ -335,18 +365,22 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     override fun onDestroy() {
         super.onDestroy()
         Log.d(logTag, "onDestroy()")
+        // Cancels lifecycleScope first, so that nothing launched there runs on into a
+        // libchewing that is gone. The word history is still saved on the way out: those
+        // saves are launched NonCancellable, and run even in a cancelled scope.
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        englishSuggestions.shutDown()
         sharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
+        ChewingBridge.removeReconnectListener(chewingReconnected)
+        WordHistoryVault.removeClearListener(clearWordHistory)
         // Also forgets the pointer, so the settings screens, sharing this object, never use
         // the freed context.
+        if (!isChewingConnected) return
         try {
             ChewingBridge.chewing.delete()
         } catch (e: Exception) {
             Log.e(logTag, "Failed to cleanup Chewing context", e)
         }
-        ChewingBridge.removeReconnectListener(::onChewingReconnected)
-        WordHistoryVault.removeClearListener(clearWordHistory)
-        englishSuggestions.shutDown()
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean =
@@ -363,7 +397,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         physicalKeyboard.isPresent = false
         physicalKeyInput.onInputViewFinished()
         // restore the soft-keyboard conversion engine for the next session
-        if (ChewingBridge.chewing.context != 0L) {
+        if (isChewingConnected) {
             chewingSettings.applyConversionEngine()
         }
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
@@ -374,6 +408,8 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     // none of the settings above; neither does it know the keyboard type the layout set.
     private fun onChewingReconnected() {
         Log.d(logTag, "onChewingReconnected()")
+        // the old context may be gone with no fresh one to take its place
+        if (!isChewingConnected) return
         chewingSettings.applyAll()
         keyboardController.returnToMainLayout()
     }
@@ -382,8 +418,9 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
      * Leaves the IME running without libchewing behind it: there is nothing to type with,
      * but the keyboard still draws itself and the user is told why.
      */
-    private fun reportChewingInitFailure(logMessage: String, exception: Throwable) {
-        ChewingBridge.chewing.context = 0
+    private fun reportChewingInitFailure(logMessage: String, exception: Exception) {
+        // whatever was half set up goes back to libchewing; a no-op without a context
+        ChewingBridge.chewing.delete()
         Log.e(logTag, logMessage, exception)
         Toast.makeText(
             applicationContext, getString(R.string.libchewing_init_fail, exception.message), Toast.LENGTH_LONG
@@ -473,7 +510,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     private fun onToggleKeyboardMainLayoutMode() {
         Log.d(logTag, "onToggleKeyboardMainLayoutMode()")
         // Always reset Shift state when switching main layouts.
-        physicalKeyInput.releaseShiftKey()
+        keyboardController.releaseShiftKey()
         keyboardController.toggleMainLayoutMode()
         // the compact layout stays the same layout whichever mode it is in
         englishSuggestions.refresh()
@@ -540,7 +577,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     override fun onConfigurationChanged(newConfig: Configuration) {
         Log.d(logTag, "onConfigurationChanged()")
         super.onConfigurationChanged(newConfig)
-        if (isInputViewShown) {
+        if (isInputViewShown && isChewingConnected) {
             Log.d(logTag, "onConfigurationChanged(): refresh the input view.")
             // toggle main layout automatically between physical keyboard being connected and disconnected
             keyboardController.returnToMainLayout()
@@ -548,22 +585,50 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
             // so have to call showWindow() here to make the soft input visible:
             showWindow(true)
         }
-
-        if (physicalKeyboard.isPresent) {
-            keyboardController.switchToCompactLayout()
-        }
     }
 
     // Each part of the input method answers for its own preferences; the haptic strength is
     // read by every key, so it stays here, and the fullscreen ones are read when evaluated.
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
-        if (chewingSettings.onPreferenceChanged(key)) return
-        if (keyboardController.onPreferenceChanged(key)) return
+        if (isChewingConnected) {
+            if (chewingSettings.onPreferenceChanged(key)) return
+            if (keyboardController.onPreferenceChanged(key)) return
+        }
         // the rest read the value, and the owners above read their own copy
         if (sharedPreferences == null) return
         if (englishSuggestions.onPreferenceChanged(key) { sharedPreferences.getBoolean(it, false) }) return
         if (key == USER_HAPTIC_FEEDBACK_STRENGTH) {
-            userHapticFeedbackStrength = sharedPreferences.getInt(key, defaultHapticFeedbackStrength)
+            hapticFeedbackStrength = sharedPreferences.getInt(key, defaultHapticFeedbackStrength)
         }
     }
+}
+
+/**
+ * Puts libchewing in alphanumerical mode for phone and number fields, and puts back the mode
+ * the user had once a field of another kind comes along. [currentMode] and [setMode] read and
+ * write libchewing's Chinese / English mode.
+ */
+internal class NumberFieldMode(
+    private val currentMode: () -> Int,
+    private val setMode: (Int) -> Unit,
+) {
+    // the mode from before the first of a run of phone and number fields, while in one
+    private var modeBefore: Int? = null
+
+    /** A text field of [inputType] (null if unknown) was just started. */
+    fun onStartInput(inputType: Int?) {
+        if (isNumberField(inputType)) {
+            if (modeBefore == null) modeBefore = currentMode()
+            setMode(ChiEngMode.SYMBOL.mode)
+        } else {
+            modeBefore?.let(setMode)
+            modeBefore = null
+        }
+    }
+
+    private fun isNumberField(inputType: Int?): Boolean =
+        when (inputType?.and(InputType.TYPE_MASK_CLASS)) {
+            InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_NUMBER -> true
+            else -> false
+        }
 }

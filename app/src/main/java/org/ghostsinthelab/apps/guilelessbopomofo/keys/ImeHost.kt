@@ -19,7 +19,9 @@
 package org.ghostsinthelab.apps.guilelessbopomofo.keys
 
 import android.content.Context
+import org.ghostsinthelab.apps.guilelessbopomofo.ChewingBridge
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeDispatcher
+import org.ghostsinthelab.apps.guilelessbopomofo.utils.Vibratable
 
 /**
  * What a key acts through: the input method, which carries out the actions a key asks
@@ -27,4 +29,14 @@ import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeDispatcher
  */
 interface ImeHost : ImeDispatcher {
     val context: Context
+
+    /** How strongly the character keys vibrate, as the user set it. */
+    val hapticFeedbackStrength: Int get() = Vibratable.VibrationStrength.NORMAL.strength
+
+    /**
+     * Whether libchewing is there to type through. It is not if it failed to start, and then
+     * nothing may call into it: the keys fall back to typing straight into the text field,
+     * or do nothing.
+     */
+    val isChewingConnected: Boolean get() = ChewingBridge.chewing.context != 0L
 }

@@ -124,6 +124,12 @@ class ImeActionTest {
     }
 
     @Test
+    fun showInputMethodPicker_canBeInstantiated() {
+        val event = ImeAction.ShowInputMethodPicker
+        assertNotNull(event)
+    }
+
+    @Test
     fun toggleFullOrHalfWidthMode_canBeInstantiated() {
         val event = ImeAction.ToggleFullOrHalfWidthMode
         assertNotNull(event)

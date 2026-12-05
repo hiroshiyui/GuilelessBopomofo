@@ -18,7 +18,9 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual
 
+import android.view.KeyEvent
 import org.ghostsinthelab.apps.guilelessbopomofo.ChewingUtil
+import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.VirtualKey
 import org.ghostsinthelab.apps.guilelessbopomofo.utils.Vibratable
@@ -30,6 +32,10 @@ object SpaceKey : VirtualKey {
     }
 
     override fun onTap(host: ImeHost) {
-        ChewingUtil.handleSpaceAction(host)
+        if (host.isChewingConnected) {
+            ChewingUtil.handleSpaceAction(host)
+        } else {
+            host.dispatch(ImeAction.SendDownUpKeyEvents(KeyEvent.KEYCODE_SPACE))
+        }
     }
 }

@@ -1,7 +1,6 @@
 package org.ghostsinthelab.apps.guilelessbopomofo
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,19 +72,5 @@ class GuilelessBopomofoEnvTest {
         keys.forEach { key ->
             assertTrue("Preference key should not be empty", key.isNotEmpty())
         }
-    }
-
-    @Test
-    fun deviceIsEmulator_defaultIsFalse() {
-        GuilelessBopomofoEnv.deviceIsEmulator = false
-        assertFalse(GuilelessBopomofoEnv.deviceIsEmulator)
-    }
-
-    @Test
-    fun deviceIsEmulator_canBeToggled() {
-        GuilelessBopomofoEnv.deviceIsEmulator = true
-        assertTrue(GuilelessBopomofoEnv.deviceIsEmulator)
-        GuilelessBopomofoEnv.deviceIsEmulator = false
-        assertFalse(GuilelessBopomofoEnv.deviceIsEmulator)
     }
 }

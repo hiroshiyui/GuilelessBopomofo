@@ -247,8 +247,8 @@ private fun PreEditBufferText(uiState: ImeUiState) {
     val moveRight = stringResource(R.string.pre_edit_move_cursor_right)
     val cursorActions = remember(moveLeft, moveRight, host) {
         listOf(
-            CustomAccessibilityAction(moveLeft) { ChewingUtil.moveCursorHorizontally(host, DirectionKey.LEFT); true },
-            CustomAccessibilityAction(moveRight) { ChewingUtil.moveCursorHorizontally(host, DirectionKey.RIGHT); true },
+            CustomAccessibilityAction(moveLeft) { moveCursor(host, DirectionKey.LEFT) },
+            CustomAccessibilityAction(moveRight) { moveCursor(host, DirectionKey.RIGHT) },
         )
     }
 
@@ -380,4 +380,11 @@ private fun CompactBar(uiState: ImeUiState, modifier: Modifier = Modifier) {
             modifier = Modifier.padding(start = CompactBarSpacing),
         )
     }
+}
+
+// Only with libchewing there: without it the buffers hold nothing to move through.
+private fun moveCursor(host: ImeHost, direction: DirectionKey): Boolean {
+    if (!host.isChewingConnected) return false
+    ChewingUtil.moveCursorHorizontally(host, direction)
+    return true
 }

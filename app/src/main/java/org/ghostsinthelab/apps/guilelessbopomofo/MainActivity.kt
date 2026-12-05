@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,6 +130,7 @@ private val SystemInsets: WindowInsets
 @Composable
 private fun SettingsApp(onAppIconClick: () -> Unit) {
     var currentTab by rememberSaveable { mutableStateOf(SettingsTab.GENERAL) }
+    val tabStates = rememberSaveableStateHolder()
     // In landscape the header is hidden to leave room for the settings themselves.
     val showHeader = LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
 
@@ -143,11 +145,15 @@ private fun SettingsApp(onAppIconClick: () -> Unit) {
                 .weight(1f)
                 .fillMaxWidth()
                 .let { if (showHeader) it.consumeWindowInsets(topInsets) else it.windowInsetsPadding(topInsets) }
-            when (currentTab) {
-                SettingsTab.GENERAL -> GeneralSettingsScreen(contentModifier)
-                SettingsTab.USER_INTERFACE -> UserInterfaceSettingsScreen(contentModifier)
-                SettingsTab.PHYSICAL_KEYBOARD -> PhysicalKeyboardSettingsScreen(contentModifier)
-                SettingsTab.USER_PHRASES -> UserPhraseManagerScreen(contentModifier)
+            // Each tab keeps what it saves (scroll position, a search, an open dialog) while
+            // another one is shown, not only across a rotation.
+            tabStates.SaveableStateProvider(currentTab.name) {
+                when (currentTab) {
+                    SettingsTab.GENERAL -> GeneralSettingsScreen(contentModifier)
+                    SettingsTab.USER_INTERFACE -> UserInterfaceSettingsScreen(contentModifier)
+                    SettingsTab.PHYSICAL_KEYBOARD -> PhysicalKeyboardSettingsScreen(contentModifier)
+                    SettingsTab.USER_PHRASES -> UserPhraseManagerScreen(contentModifier)
+                }
             }
             NavigationBar(windowInsets = SystemInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)) {
                 SettingsTab.entries.forEach { tab ->

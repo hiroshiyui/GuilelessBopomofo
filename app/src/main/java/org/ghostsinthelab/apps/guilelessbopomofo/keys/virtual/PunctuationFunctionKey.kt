@@ -27,7 +27,6 @@ import org.ghostsinthelab.apps.guilelessbopomofo.utils.Vibratable
 
 /** The punctuation key: a tap types `，` or `,`, a long press opens the frequently used symbols. */
 object PunctuationFunctionKey : VirtualKey {
-    override val detectsDoubleTap: Boolean = true
     override val detectsLongPress: Boolean = true
 
     override fun onDown(host: ImeHost) {
@@ -35,12 +34,14 @@ object PunctuationFunctionKey : VirtualKey {
     }
 
     override fun onTap(host: ImeHost) {
+        if (!host.isChewingConnected) return
         ChewingUtil.handleShiftComma()
         host.dispatch(ImeAction.UpdateBufferViews)
     }
 
     override fun onLongPress(host: ImeHost) {
         performVibration(host.context, Vibratable.VibrationStrength.STRONG)
+        if (!host.isChewingConnected) return
         ChewingUtil.openFrequentlyUsedCandidates()
         host.dispatch(ImeAction.SwitchToLayout(Layout.CANDIDATES))
     }

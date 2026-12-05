@@ -118,6 +118,35 @@ class UserPhraseCsvTest {
     }
 
     @Test
+    fun parse_reportsAnUnterminatedQuotedField() {
+        assertEquals(
+            UserPhraseCsv.ParseResult.MalformedRow(2), UserPhraseCsv.parse(linesOf(""""測試","ㄘㄜˋ ㄕˋ"""))
+        )
+    }
+
+    @Test
+    fun parse_reportsTextAfterAClosingQuote() {
+        assertEquals(
+            UserPhraseCsv.ParseResult.MalformedRow(2), UserPhraseCsv.parse(linesOf(""""測"試","ㄘㄜˋ ㄕˋ""""))
+        )
+    }
+
+    @Test
+    fun parse_reportsAQuoteInsideAnUnquotedField() {
+        assertEquals(
+            UserPhraseCsv.ParseResult.MalformedRow(2), UserPhraseCsv.parse(linesOf("""測"試,"ㄘㄜˋ ㄕˋ""""))
+        )
+    }
+
+    @Test
+    fun parse_readsUnquotedFields() {
+        assertEquals(
+            UserPhraseCsv.ParseResult.Success(listOf(UserPhrase("測試", "ㄘㄜˋ ㄕˋ"))),
+            UserPhraseCsv.parse(linesOf("測試,ㄘㄜˋ ㄕˋ"))
+        )
+    }
+
+    @Test
     fun parse_reportsARowWithAnEmptyField() {
         assertEquals(
             UserPhraseCsv.ParseResult.MalformedRow(2), UserPhraseCsv.parse(linesOf(""""","ㄘㄜˋ""""))

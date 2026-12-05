@@ -36,6 +36,8 @@ SET(BUILD_INFO false)
 # never build testing code
 SET(BUILD_TESTING false)
 SET(WITH_SQLITE3 false)
+# libchewing is always built for release; the JNI library below still follows the variant.
+SET(VARIANT_BUILD_TYPE ${CMAKE_BUILD_TYPE})
 SET(CMAKE_BUILD_TYPE Release)
 add_subdirectory(${CMAKE_SOURCE_DIR}/libs/libchewing EXCLUDE_FROM_ALL)
 
@@ -64,3 +66,9 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         libchewing
         android
         log)
+
+# The Release flags forced above define NDEBUG, which compiles out the verbose logging;
+# debug builds of the app keep it.
+if (VARIANT_BUILD_TYPE STREQUAL "Debug")
+    target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -UNDEBUG)
+endif ()

@@ -25,13 +25,13 @@ import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 
 /**
  * While candidates are on offer, the volume keys are a second pair of arrow keys, so that
- * one can pick a candidate without reaching for the screen.
+ * one can pick a candidate without reaching for the screen. Otherwise they are left to
+ * Android, and change the volume.
  */
 abstract class VolumeKey(private val direction: DirectionKey) : PhysicalKeyHandler {
     override fun onKeyDown(host: ImeHost, keyCode: Int, event: KeyEvent?): Boolean {
-        if (ChewingUtil.candidateWindowOpened()) {
-            ChewingUtil.moveCursorHorizontally(host, direction)
-        }
+        if (ChewingUtil.candidateWindowClosed()) return false
+        ChewingUtil.moveCursorHorizontally(host, direction)
         return true
     }
 }

@@ -20,6 +20,7 @@ package org.ghostsinthelab.apps.guilelessbopomofo.ui.settings
 
 import android.content.Context
 import android.net.Uri
+import android.os.Parcelable
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,10 +60,13 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.parcelize.Parcelize
 import org.ghostsinthelab.apps.guilelessbopomofo.BopomofoLookup
+import org.ghostsinthelab.apps.guilelessbopomofo.Chewing
 import org.ghostsinthelab.apps.guilelessbopomofo.ChewingBridge
 import org.ghostsinthelab.apps.guilelessbopomofo.ChewingUtil
 import org.ghostsinthelab.apps.guilelessbopomofo.R
@@ -86,6 +90,7 @@ private val ActionButtonSpacing = 8.dp
 private val SearchFieldHorizontalPadding = 8.dp
 private val SearchFieldVerticalPadding = 4.dp
 private val EmptyStateTextSize = 16.sp
+private val EmptyStateHorizontalPadding = 24.dp
 private val FabMargin = 16.dp
 private val ItemStartPadding = 16.dp
 private val ItemEndPadding = 8.dp
@@ -96,61 +101,134 @@ private val DialogFieldSpacing = 8.dp
 private val DialogHintSpacing = 4.dp
 private val DialogHintTextSize = 12.sp
 
-/** The dialogs this screen can show; only one at a time. */
-private sealed interface UserPhraseDialog {
-    data class ConfirmDelete(val userPhrase: UserPhrase) : UserPhraseDialog
-    data class ConfirmRestore(val phrases: List<UserPhrase>) : UserPhraseDialog
+/**
+ * The dialogs this screen can show; only one at a time. Parcelable, so that an open one
+ * survives the activity being recreated, as on a rotation.
+ */
+private sealed interface UserPhraseDialog : Parcelable {
+    @Parcelize
+    data class ConfirmDelete(val phrase: String, val bopomofo: String) : UserPhraseDialog
+
+    /**
+     * Holds the file rather than its phrases, which may be too many to save with the
+     * activity; it is read again once the user confirms.
+     */
+    @Parcelize
+    data class ConfirmRestore(val uri: Uri, val count: Int) : UserPhraseDialog
+
+    @Parcelize
     data object ConfirmResetFirst : UserPhraseDialog
+
+    @Parcelize
     data object ConfirmResetSecond : UserPhraseDialog
+
+    @Parcelize
     data object AddPhrase : UserPhraseDialog
+}
+
+/**
+ * The user phrases on show and what can be done to them. Compose calls in on the main thread,
+ * the only one libchewing may be used from.
+ */
+private class UserPhraseManagerState(private val context: Context) {
+    var allPhrases by mutableStateOf(emptyList<UserPhrase>())
+        private set
+
+    /** False while libchewing cannot be connected; the screen then offers nothing to do. */
+    var chewingAvailable by mutableStateOf(true)
+        private set
+
+    /** Connects libchewing if need be, as the settings may run without the input method. */
+    fun connect() = withChewing { ChewingUtil.ensureChewingConnected(context) }
+
+    fun remove(phrase: String, bopomofo: String) = withChewing {
+        ChewingBridge.chewing.userphraseRemove(phrase, bopomofo)
+        ChewingUtil.flushContext(context)
+    }
+
+    /** Whether libchewing took [phrase]; false also when it could not be connected. */
+    fun add(phrase: String, bopomofo: String): Boolean {
+        var added = false
+        withChewing {
+            added = ChewingBridge.chewing.userphraseAdd(phrase, bopomofo) > 0
+            if (added) ChewingUtil.flushContext(context)
+        }
+        return added
+    }
+
+    /** How many of [phrases] libchewing took, or null if it could not be connected. */
+    fun addAll(phrases: List<UserPhrase>): Int? {
+        var added = 0
+        val connected = withChewing {
+            added = phrases.count { ChewingBridge.chewing.userphraseAdd(it.phrase, it.bopomofo) > 0 }
+            ChewingUtil.flushContext(context)
+        }
+        return added.takeIf { connected }
+    }
+
+    fun reset(): Boolean = withChewing { ChewingUtil.resetUserPhraseData(context) }
+
+    /**
+     * Runs [action], which uses libchewing, and lists the phrases again. If libchewing cannot
+     * be connected, the screen says so instead (with a toast the first time); returns false then.
+     */
+    private fun withChewing(action: () -> Unit): Boolean = try {
+        action()
+        allPhrases = ChewingUtil.enumerateUserPhrases()
+        chewingAvailable = true
+        true
+    } catch (e: Chewing.ChewingInitException) {
+        Log.e(LOG_TAG, "libchewing is unavailable", e)
+        if (chewingAvailable) context.toast(R.string.user_phrases_chewing_unavailable, Toast.LENGTH_LONG)
+        allPhrases = emptyList()
+        chewingAvailable = false
+        false
+    }
 }
 
 @Composable
 fun UserPhraseManagerScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var allPhrases by remember { mutableStateOf(emptyList<UserPhrase>()) }
+    val state = remember(context) { UserPhraseManagerState(context) }
     var query by rememberSaveable { mutableStateOf("") }
-    var dialog by remember { mutableStateOf<UserPhraseDialog?>(null) }
+    var dialog by rememberSaveable { mutableStateOf<UserPhraseDialog?>(null) }
 
-    fun reload() {
-        allPhrases = ChewingUtil.enumerateUserPhrases()
-    }
-
-    LifecycleResumeEffect(Unit) {
-        ChewingUtil.ensureChewingConnected(context)
-        reload()
+    LifecycleResumeEffect(state) {
+        state.connect()
         onPauseOrDispose {}
     }
 
     val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(BACKUP_MIME_TYPE)
-    ) { uri -> uri?.let { exportUserPhrases(context, it) } }
+    ) { uri -> uri?.let { scope.launch { exportUserPhrases(context, it) } } }
 
     val restoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        // Back on the main thread after reading: libchewing may only be touched from there,
-        // and the confirmed restore adds the phrases to it.
         scope.launch {
             val phrases = phrasesToRestore(context, readUserPhrases(context, uri)) ?: return@launch
             if (phrases.isEmpty()) {
                 context.toast(R.string.restore_no_data)
             } else {
-                dialog = UserPhraseDialog.ConfirmRestore(phrases)
+                dialog = UserPhraseDialog.ConfirmRestore(uri, phrases.size)
             }
         }
     }
 
     val trimmedQuery = query.trim()
-    val shownPhrases = remember(allPhrases, trimmedQuery) {
+    val shownPhrases = remember(state.allPhrases, trimmedQuery) {
         if (trimmedQuery.isEmpty()) {
-            allPhrases
+            state.allPhrases
         } else {
-            allPhrases.filter { it.phrase.contains(trimmedQuery) || it.bopomofo.contains(trimmedQuery) }
+            state.allPhrases.filter { it.phrase.contains(trimmedQuery) || it.bopomofo.contains(trimmedQuery) }
         }
+    }
+    val emptyMessage = when {
+        !state.chewingAvailable -> R.string.user_phrases_chewing_unavailable
+        trimmedQuery.isNotEmpty() -> R.string.search_user_phrases_no_results
+        else -> R.string.no_user_phrases
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -161,9 +239,21 @@ fun UserPhraseManagerScreen(modifier: Modifier = Modifier) {
                     .padding(horizontal = ActionBarHorizontalPadding, vertical = ActionBarVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(ActionButtonSpacing, Alignment.End),
             ) {
-                SettingsButton(stringResource(R.string.backup_user_phrases), { backupLauncher.launch(BACKUP_FILE_NAME) })
-                SettingsButton(stringResource(R.string.restore_user_phrases), { restoreLauncher.launch(arrayOf(RESTORE_MIME_TYPE)) })
-                SettingsButton(stringResource(R.string.reset_user_phrase_data), { dialog = UserPhraseDialog.ConfirmResetFirst })
+                SettingsButton(
+                    stringResource(R.string.backup_user_phrases),
+                    { backupLauncher.launch(BACKUP_FILE_NAME) },
+                    enabled = state.chewingAvailable,
+                )
+                SettingsButton(
+                    stringResource(R.string.restore_user_phrases),
+                    { restoreLauncher.launch(arrayOf(RESTORE_MIME_TYPE)) },
+                    enabled = state.chewingAvailable,
+                )
+                SettingsButton(
+                    stringResource(R.string.reset_user_phrase_data),
+                    { dialog = UserPhraseDialog.ConfirmResetFirst },
+                    enabled = state.chewingAvailable,
+                )
             }
             HorizontalDivider()
             OutlinedTextField(
@@ -180,11 +270,11 @@ fun UserPhraseManagerScreen(modifier: Modifier = Modifier) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (shownPhrases.isEmpty()) {
                     Text(
-                        text = stringResource(
-                            if (trimmedQuery.isNotEmpty()) R.string.search_user_phrases_no_results else R.string.no_user_phrases
-                        ),
+                        text = stringResource(emptyMessage),
+                        modifier = Modifier.padding(horizontal = EmptyStateHorizontalPadding),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = EmptyStateTextSize,
+                        textAlign = TextAlign.Center,
                     )
                 } else {
                     LazyColumn(
@@ -192,48 +282,67 @@ fun UserPhraseManagerScreen(modifier: Modifier = Modifier) {
                         contentPadding = PaddingValues(bottom = ListBottomPadding),
                     ) {
                         items(shownPhrases, key = { "${it.phrase}\u0000${it.bopomofo}" }) { userPhrase ->
-                            UserPhraseItem(userPhrase) { dialog = UserPhraseDialog.ConfirmDelete(userPhrase) }
+                            UserPhraseItem(userPhrase) {
+                                dialog = UserPhraseDialog.ConfirmDelete(userPhrase.phrase, userPhrase.bopomofo)
+                            }
                         }
                     }
                 }
             }
         }
-        FloatingActionButton(
-            onClick = { dialog = UserPhraseDialog.AddPhrase },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(FabMargin),
-        ) {
-            Icon(painterResource(android.R.drawable.ic_input_add), contentDescription = stringResource(R.string.add_user_phrase))
+        if (state.chewingAvailable) {
+            FloatingActionButton(
+                onClick = { dialog = UserPhraseDialog.AddPhrase },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(FabMargin),
+            ) {
+                Icon(painterResource(android.R.drawable.ic_input_add), contentDescription = stringResource(R.string.add_user_phrase))
+            }
         }
     }
 
-    val dismiss = { dialog = null }
-    when (val current = dialog) {
+    // A dialog kept from before libchewing went away would act on nothing.
+    if (state.chewingAvailable) {
+        UserPhraseDialogs(dialog, state, onDialogChange = { dialog = it })
+    }
+}
+
+/** Shows [dialog], if any, and carries out what the user confirms in it. */
+@Composable
+private fun UserPhraseDialogs(
+    dialog: UserPhraseDialog?,
+    state: UserPhraseManagerState,
+    onDialogChange: (UserPhraseDialog?) -> Unit,
+) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val dismiss = { onDialogChange(null) }
+    when (dialog) {
         null -> Unit
         is UserPhraseDialog.ConfirmDelete -> ConfirmDialog(
             title = stringResource(R.string.delete_user_phrase_title),
-            message = stringResource(R.string.delete_user_phrase_message, current.userPhrase.phrase),
+            message = stringResource(R.string.delete_user_phrase_message, dialog.phrase),
             confirmLabel = stringResource(R.string.delete_user_phrase),
             onDismiss = dismiss,
         ) {
             dismiss()
-            ChewingBridge.chewing.userphraseRemove(current.userPhrase.phrase, current.userPhrase.bopomofo)
-            ChewingUtil.flushContext(context)
-            reload()
+            state.remove(dialog.phrase, dialog.bopomofo)
         }
 
         is UserPhraseDialog.ConfirmRestore -> ConfirmDialog(
             title = stringResource(R.string.restore_user_phrases),
-            message = stringResource(R.string.restore_confirm_message, current.phrases.size),
+            message = stringResource(R.string.restore_confirm_message, dialog.count),
             confirmLabel = stringResource(R.string.restore_user_phrases),
             onDismiss = dismiss,
         ) {
             dismiss()
-            val added = current.phrases.count { ChewingBridge.chewing.userphraseAdd(it.phrase, it.bopomofo) > 0 }
-            ChewingUtil.flushContext(context)
-            reload()
-            context.toast(resources.getString(R.string.restore_success, added))
+            // Back on the main thread after reading: libchewing may only be touched from there.
+            scope.launch {
+                val phrases = phrasesToRestore(context, readUserPhrases(context, dialog.uri)) ?: return@launch
+                state.addAll(phrases)?.let { added -> context.toast(resources.getString(R.string.restore_success, added)) }
+            }
         }
 
         // Asked twice on purpose: there is no undo for this one.
@@ -242,7 +351,7 @@ fun UserPhraseManagerScreen(modifier: Modifier = Modifier) {
             message = stringResource(R.string.reset_user_phrase_data_confirm_first),
             confirmLabel = stringResource(R.string.reset_user_phrase_data),
             onDismiss = dismiss,
-        ) { dialog = UserPhraseDialog.ConfirmResetSecond }
+        ) { onDialogChange(UserPhraseDialog.ConfirmResetSecond) }
 
         UserPhraseDialog.ConfirmResetSecond -> ConfirmDialog(
             title = stringResource(R.string.reset_user_phrase_data),
@@ -251,9 +360,7 @@ fun UserPhraseManagerScreen(modifier: Modifier = Modifier) {
             onDismiss = dismiss,
         ) {
             dismiss()
-            ChewingUtil.resetUserPhraseData(context)
-            reload()
-            context.toast(R.string.reset_user_phrase_data_done)
+            if (state.reset()) context.toast(R.string.reset_user_phrase_data_done)
         }
 
         UserPhraseDialog.AddPhrase -> AddUserPhraseDialog(onDismiss = dismiss) { phrase, bopomofo ->
@@ -262,10 +369,7 @@ fun UserPhraseManagerScreen(modifier: Modifier = Modifier) {
                 return@AddUserPhraseDialog
             }
             dismiss()
-            if (ChewingBridge.chewing.userphraseAdd(phrase, bopomofo) > 0) {
-                ChewingUtil.flushContext(context)
-                reload()
-            } else {
+            if (!state.add(phrase, bopomofo) && state.chewingAvailable) {
                 context.toast(R.string.user_phrase_add_failed)
             }
         }
@@ -394,31 +498,42 @@ private fun Context.toast(message: String, duration: Int = Toast.LENGTH_SHORT) {
     Toast.makeText(this, message, duration).show()
 }
 
-private fun exportUserPhrases(context: Context, uri: Uri) {
+/**
+ * Writes the user phrases to the file at [uri]. They are listed on the main thread, the only
+ * one libchewing may be used from, and written off it: the provider may be slow.
+ */
+private suspend fun exportUserPhrases(context: Context, uri: Uri) {
     val phrases = ChewingUtil.enumerateUserPhrases()
     if (phrases.isEmpty()) {
         context.toast(R.string.no_user_phrases)
         return
     }
 
-    try {
-        // "wt" truncates a file being written over; some providers leave the old tail with "w".
-        val outputStream = context.contentResolver.openOutputStream(uri, "wt")
-            ?: throw IOException("No stream to write the backup to")
-        OutputStreamWriter(outputStream, Charsets.UTF_8).use { writer ->
-            writer.write(UserPhraseCsv.format(phrases))
+    val written = withContext(Dispatchers.IO) {
+        try {
+            // "wt" truncates a file being written over; some providers leave the old tail with "w".
+            val outputStream = context.contentResolver.openOutputStream(uri, "wt")
+                ?: throw IOException("No stream to write the backup to")
+            OutputStreamWriter(outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(UserPhraseCsv.format(phrases))
+            }
+            true
+        } catch (e: Exception) {
+            Log.e(LOG_TAG, "Failed to export user phrases", e)
+            false
         }
+    }
+    if (written) {
         context.toast(context.getString(R.string.backup_success, phrases.size))
-    } catch (e: Exception) {
-        Log.e(LOG_TAG, "Failed to export user phrases", e)
+    } else {
         context.toast(R.string.backup_failed)
     }
 }
 
-/** The phrases in the file at [uri], or null (after telling the user why) if it can not be used. */
 /**
  * Reads and checks the file at [uri], off the main thread: the user may have picked anything,
- * from a slow cloud provider, and [UserPhraseCsv.parse] stops at its size limit.
+ * from a slow cloud provider, and [UserPhraseCsv.parse] stops at its size limit. Null if it
+ * could not be read at all.
  */
 private suspend fun readUserPhrases(context: Context, uri: Uri): UserPhraseCsv.ParseResult? =
     withContext(Dispatchers.IO) {

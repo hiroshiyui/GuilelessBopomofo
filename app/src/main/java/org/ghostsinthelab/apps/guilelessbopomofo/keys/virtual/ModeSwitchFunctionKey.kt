@@ -25,8 +25,6 @@ import org.ghostsinthelab.apps.guilelessbopomofo.utils.Vibratable
 
 /** The key that switches between Bopomofo and English. */
 object ModeSwitchFunctionKey : VirtualKey {
-    override val detectsDoubleTap: Boolean = true
-
     override fun onDown(host: ImeHost) {
         performVibration(host.context, Vibratable.VibrationStrength.NORMAL)
     }

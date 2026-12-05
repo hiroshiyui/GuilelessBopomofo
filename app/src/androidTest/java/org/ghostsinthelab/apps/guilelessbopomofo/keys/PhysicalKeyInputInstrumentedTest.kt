@@ -35,6 +35,7 @@ import org.ghostsinthelab.apps.guilelessbopomofo.enums.Layout
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.PhysicalKeyInput
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.PhysicalKeyboard
+import org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual.ShiftKey
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.ime.ImeUiState
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -146,17 +147,37 @@ class PhysicalKeyInputInstrumentedTest {
     }
 
     @Test
-    fun aKeyNobodyAnswers_isPassedToTheTextField() {
-        var handled = true
-        onMain { handled = input.onKeyDown(KeyEvent.KEYCODE_F1, down(KeyEvent.KEYCODE_F1)) }
-        assertFalse(handled)
-        assertEquals(listOf(KeyEvent.KEYCODE_F1), field.sentKeyEvents.map { it.keyCode })
+    fun aKeyNobodyAnswers_isLeftToAndroid_downAndUp() {
+        var down = true
+        var up = true
+        onMain {
+            down = input.onKeyDown(KeyEvent.KEYCODE_FORWARD_DEL, down(KeyEvent.KEYCODE_FORWARD_DEL))
+            up = input.onKeyUp(KeyEvent.KEYCODE_FORWARD_DEL, up(KeyEvent.KEYCODE_FORWARD_DEL))
+        }
+        assertFalse(down)
+        assertFalse(up)
+        // Android hands it to the text field itself; sending it too would act twice
+        assertEquals(emptyList<KeyEvent>(), field.sentKeyEvents)
     }
 
     @Test
     fun ctrlA_selectsAll_insteadOfTyping() {
         onMain { input.onKeyDown(KeyEvent.KEYCODE_A, down(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON)) }
         assertEquals(listOf(android.R.id.selectAll), field.contextMenuActions)
+        assertEquals("", ChewingBridge.chewing.bopomofoStringStatic())
+    }
+
+    @Test
+    fun aCtrlShortcutNotOurs_isLeftToAndroid_downAndUp() {
+        var down = true
+        var up = true
+        onMain {
+            down = input.onKeyDown(KeyEvent.KEYCODE_F, down(KeyEvent.KEYCODE_F, KeyEvent.META_CTRL_ON))
+            up = input.onKeyUp(KeyEvent.KEYCODE_F, up(KeyEvent.KEYCODE_F))
+        }
+        assertFalse(down)
+        assertFalse(up)
+        assertEquals(emptyList<Int>(), field.contextMenuActions)
         assertEquals("", ChewingBridge.chewing.bopomofoStringStatic())
     }
 
@@ -168,10 +189,28 @@ class PhysicalKeyInputInstrumentedTest {
     }
 
     @Test
-    fun aNumpadKey_goesStraightToTheTextField() {
-        onMain { input.onKeyDown(KeyEvent.KEYCODE_NUMPAD_5, down(KeyEvent.KEYCODE_NUMPAD_5)) }
-        assertEquals(listOf(KeyEvent.KEYCODE_NUMPAD_5), editor.sentToField.map { it.keyCode })
+    fun aNumpadKey_goesStraightToTheTextField_downAndUp() {
+        onMain {
+            input.onKeyDown(KeyEvent.KEYCODE_NUMPAD_5, down(KeyEvent.KEYCODE_NUMPAD_5))
+            input.onKeyUp(KeyEvent.KEYCODE_NUMPAD_5, up(KeyEvent.KEYCODE_NUMPAD_5))
+        }
+        assertEquals(
+            listOf(KeyEvent.KEYCODE_NUMPAD_5 to ACTION_DOWN, KeyEvent.KEYCODE_NUMPAD_5 to ACTION_UP),
+            editor.sentToField.map { it.keyCode to it.action },
+        )
         assertEquals("", ChewingBridge.chewing.bopomofoStringStatic())
+    }
+
+    @Test
+    fun aNumpadKey_commitsThePreEditBufferFirst() {
+        onMain {
+            // ㄨˇ: 五 or the like in the pre-edit buffer
+            input.onKeyDown(KeyEvent.KEYCODE_J, down(KeyEvent.KEYCODE_J))
+            input.onKeyDown(KeyEvent.KEYCODE_3, down(KeyEvent.KEYCODE_3))
+            input.onKeyDown(KeyEvent.KEYCODE_NUMPAD_5, down(KeyEvent.KEYCODE_NUMPAD_5))
+        }
+        assertEquals(0, ChewingBridge.chewing.bufferLen())
+        assertEquals(listOf(KeyEvent.KEYCODE_NUMPAD_5), editor.sentToField.map { it.keyCode })
     }
 
     @Test
@@ -187,6 +226,7 @@ class PhysicalKeyInputInstrumentedTest {
         var printing = false
         var back = true
         onMain {
+            input.onKeyDown(KeyEvent.KEYCODE_J, down(KeyEvent.KEYCODE_J))
             printing = input.onKeyUp(KeyEvent.KEYCODE_J, up(KeyEvent.KEYCODE_J))
             back = input.onKeyUp(KeyEvent.KEYCODE_BACK, up(KeyEvent.KEYCODE_BACK))
         }
@@ -195,8 +235,21 @@ class PhysicalKeyInputInstrumentedTest {
     }
 
     @Test
-    fun releaseShiftKey_letsGoOfTheHeldShiftInTheTextField() {
-        onMain { input.releaseShiftKey() }
-        assertEquals(listOf(KeyEvent.KEYCODE_SHIFT_LEFT to ACTION_UP), field.sentKeyEvents.map { it.keyCode to it.action })
+    fun theOnScreenShift_typesAShiftedCharacter_withoutHoldingShiftInTheTextField() {
+        ChewingBridge.chewing.setChiEngMode(ChiEngMode.SYMBOL.mode)
+        uiState.shiftKeyState = ShiftKey.ShiftKeyState.HOLD
+        onMain { input.onPrintingKeyDown(KeyEvent(ACTION_DOWN, KeyEvent.KEYCODE_A)) }
+        assertEquals(emptyList<KeyEvent>(), field.sentKeyEvents)
+    }
+
+    @Test
+    fun aKeyUpWhoseDownWasTaken_isTaken_evenOnceTheInputViewIsGone() {
+        var up = false
+        onMain {
+            input.onKeyDown(KeyEvent.KEYCODE_ESCAPE, down(KeyEvent.KEYCODE_ESCAPE))
+            editor.isInputViewShown = false
+            up = input.onKeyUp(KeyEvent.KEYCODE_ESCAPE, up(KeyEvent.KEYCODE_ESCAPE))
+        }
+        assertTrue(up)
     }
 }

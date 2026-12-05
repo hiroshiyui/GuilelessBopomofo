@@ -173,6 +173,7 @@
     <string name="bopomofo_keyboard_layout_workman">Workman</string>
     <string name="user_phrase_manager_title">User Phrase Manager</string>
     <string name="no_user_phrases">No user phrases found</string>
+    <string name="user_phrases_chewing_unavailable">Could not start libchewing, so user phrases cannot be managed right now. Try again later, or reinstall the app if this keeps happening.</string>
     <string name="search_user_phrases_hint">Search phrases or bopomofo</string>
     <string name="search_user_phrases_no_results">No matching phrases found</string>
     <string name="add_user_phrase">Add</string>

@@ -33,11 +33,11 @@ import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Del
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Enter
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Escape
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Left
-import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.LeftAlt
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.PhysicalKeyHandler
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Right
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Shift
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Space
+import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.VolumeUp
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -255,6 +255,8 @@ class PhysicalKeyHandlerInstrumentedTest {
     @Test
     fun left_onKeyDown_withCtrlPressed_postsUpdateCursorPosition() {
         val left = Left()
+        // something in the buffer for Ctrl + arrow to jump through
+        ChewingBridge.chewing.handleDefault('j')
         // Create a KeyEvent with Ctrl pressed
         val downTime = SystemClock.uptimeMillis()
         val eventTime = SystemClock.uptimeMillis()
@@ -288,6 +290,8 @@ class PhysicalKeyHandlerInstrumentedTest {
     @Test
     fun right_onKeyDown_withCtrlPressed_postsUpdateCursorPosition() {
         val right = Right()
+        // something in the buffer for Ctrl + arrow to jump through
+        ChewingBridge.chewing.handleDefault('j')
         // Create a KeyEvent with Ctrl pressed
         val downTime = SystemClock.uptimeMillis()
         val eventTime = SystemClock.uptimeMillis()
@@ -302,6 +306,33 @@ class PhysicalKeyHandlerInstrumentedTest {
         assertTrue(result)
         assertEquals(1, host.received<ImeAction.UpdateCursorPosition>().size)
         assertEquals(0, host.received<ImeAction.DirectionKeyDown>().size)
+    }
+
+    @Test
+    fun ctrlArrow_withTheBuffersEmpty_isLeftToTheTextField() {
+        val event = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, 0, KeyEvent.META_CTRL_ON)
+
+        assertFalse(Left().onKeyDown(host, KeyEvent.KEYCODE_DPAD_LEFT, event))
+        assertEquals(emptyList<ImeAction>(), host.actions)
+    }
+
+    @Test
+    fun shiftSpace_heldDown_togglesOnlyOnce() {
+        val space = Space()
+        val first = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, 0, KeyEvent.META_SHIFT_ON)
+        val repeat = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, 1, KeyEvent.META_SHIFT_ON)
+
+        assertTrue(space.onKeyDown(host, KeyEvent.KEYCODE_SPACE, first))
+        assertTrue(space.onKeyDown(host, KeyEvent.KEYCODE_SPACE, repeat))
+        assertEquals(1, host.received<ImeAction.ToggleKeyboardMainLayoutMode>().size)
+    }
+
+    @Test
+    fun volumeKeys_withNoCandidates_areLeftToAndroid() {
+        val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP)
+
+        assertFalse(VolumeUp().onKeyDown(host, KeyEvent.KEYCODE_VOLUME_UP, event))
+        assertEquals(emptyList<ImeAction>(), host.actions)
     }
 
     // ========== Escape tests ==========
@@ -501,17 +532,6 @@ class PhysicalKeyHandlerInstrumentedTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             result = capsLock.onKeyUp(host, KeyEvent.KEYCODE_CAPS_LOCK, event)
         }
-        assertTrue(result)
-    }
-
-    // ========== LeftAlt tests ==========
-
-    @Test
-    fun leftAlt_onKeyDown_returnsTrue() {
-        val leftAlt = LeftAlt()
-        val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_LEFT)
-        val result = leftAlt.onKeyDown(host, KeyEvent.KEYCODE_ALT_LEFT, event)
-
         assertTrue(result)
     }
 

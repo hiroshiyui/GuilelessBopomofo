@@ -17,6 +17,7 @@
  */
 
 #include <jni.h>
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -24,6 +25,13 @@
 #include "libs/libchewing/capi/include/chewing.h"
 
 #define LOGTAG "ChewingAndroidJni"
+
+/* Verbose logging runs on every keystroke, so release builds leave it out. */
+#ifdef NDEBUG
+#define LOGV(...) ((void) 0)
+#else
+#define LOGV(...) __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, __VA_ARGS__)
+#endif
 
 /*
     Standard UTF-8 <-> UTF-16 helpers.
@@ -80,7 +88,11 @@ static jstring emptyJavaString(JNIEnv *env) {
     return env->NewStringUTF("");
 }
 
-/* Java String (UTF-16 via GetStringChars) -> standard UTF-8 std::string. */
+/*
+    Java String (UTF-16 via GetStringChars) -> standard UTF-8 std::string. Should the JVM
+    fail to hand over the characters, it returns an empty string with an OutOfMemoryError
+    pending: callers check env->ExceptionCheck() before calling into JNI again.
+*/
 static std::string utf8FromJavaString(JNIEnv *env, jstring jstr) {
     if (!jstr) return {};
     const jchar *utf16 = env->GetStringChars(jstr, nullptr);
@@ -97,6 +109,7 @@ static std::string utf8FromJavaString(JNIEnv *env, jstring jstr) {
                 i++;
             }
         }
+        if (cp >= 0xD800 && cp <= 0xDFFF) cp = 0xFFFD; // unpaired surrogate
         if (cp < 0x80) {
             out.push_back(static_cast<char>(cp));
         } else if (cp < 0x800) {
@@ -128,6 +141,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_chewingNew(
         jobject,
         jstring data_path) {
     std::string native_data_path = utf8FromJavaString(env, data_path);
+    if (env->ExceptionCheck()) return 0;
 
     // Validate path does not contain traversal sequences
     if (native_data_path.empty() || native_data_path.find("..") != std::string::npos) {
@@ -135,8 +149,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_chewingNew(
         return 0;
     }
 
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "native_data_path: %s",
-                        native_data_path.c_str());
+    LOGV("native_data_path: %s", native_data_path.c_str());
 
     /* create chewing context; libchewing 0.14 keeps the user's data in v4/ under the same
      * directory it reads the dictionaries from */
@@ -154,7 +167,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_chewingNew(
         return 0;
     }
 
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "New Chewing context created");
+    LOGV("New Chewing context created");
     return (jlong) (intptr_t) ctx;
 }
 
@@ -166,7 +179,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_delete(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Delete chewing context");
+    LOGV("Delete chewing context");
     chewing_delete(ctx);
 }
 
@@ -189,7 +202,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_getChiEngMode(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return 0;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Get chewing Chinese/English mode");
+    LOGV("Get chewing Chinese/English mode");
     return chewing_get_ChiEngMode(ctx);
 }
 
@@ -207,7 +220,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_setSelKey(
     env->GetIntArrayRegion(selkeys, 0, len, buf.data());
     if (env->ExceptionCheck()) return;
 
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Set chewing selection keys");
+    LOGV("Set chewing selection keys");
     chewing_set_selKey(ctx, reinterpret_cast<const int *>(buf.data()), len);
 }
 
@@ -219,10 +232,11 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_getSelKey(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return env->NewIntArray(0);
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Get chewing selection keys");
+    LOGV("Get chewing selection keys");
     int *get_selkey_ptr = chewing_get_selKey(ctx);
     if (!get_selkey_ptr) return env->NewIntArray(0);
-    int len = chewing_get_candPerPage(ctx);
+    /* chewing_get_selKey() hands back MAX_SELKEY keys, however many candidates a page has */
+    int len = std::min(chewing_get_candPerPage(ctx), MAX_SELKEY);
     if (len <= 0) {
         chewing_free(get_selkey_ptr);
         return env->NewIntArray(0);
@@ -243,18 +257,6 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_getSelKey(
     return ret_jintArray;
 }
 
-/* chewing_free() */
-extern "C" JNIEXPORT void JNICALL
-Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_free(
-        JNIEnv *env,
-        jobject,
-        jlong res_ptr) {
-    auto *res = reinterpret_cast<void *>(res_ptr);
-    if (!res) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Free chewing resource");
-    chewing_free(res);
-}
-
 /* chewing_set_maxChiSymbolLen() */
 extern "C" JNIEXPORT void JNICALL
 Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_setMaxChiSymbolLen(
@@ -264,8 +266,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_setMaxChiSymbolLen(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Set chewing max Chinese symbol length to %d", (jint) len);
+    LOGV("Set chewing max Chinese symbol length to %d", (jint) len);
     chewing_set_maxChiSymbolLen(ctx, len);
 }
 
@@ -288,8 +289,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_setCandPerPage(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Set chewing candidates per page to %d", (jint) candidates);
+    LOGV("Set chewing candidates per page to %d", (jint) candidates);
     chewing_set_candPerPage(ctx, candidates);
 }
 
@@ -312,8 +312,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_setPhraseChoiceRearward(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Set phrase choice rearward to (%d)", (jint) mode);
+    LOGV("Set phrase choice rearward to (%d)", (jint) mode);
     chewing_set_phraseChoiceRearward(ctx, mode);
 }
 
@@ -336,7 +335,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_handleDefault(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Handle default input");
+    LOGV("Handle default input");
     chewing_handle_Default(ctx, (int) key);
 }
 
@@ -347,7 +346,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_handleBackspace(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Handle backspace input");
+    LOGV("Handle backspace input");
     chewing_handle_Backspace(ctx);
 }
 
@@ -359,7 +358,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_handleEnter(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Handle enter input");
+    LOGV("Handle enter input");
     chewing_handle_Enter(ctx);
 }
 
@@ -371,7 +370,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_handleSpace(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Handle space key input");
+    LOGV("Handle space key input");
     chewing_handle_Space(ctx);
 }
 
@@ -381,7 +380,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_handleHome(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Handle Home key input");
+    LOGV("Handle Home key input");
     chewing_handle_Home(ctx);
 }
 
@@ -391,7 +390,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_handleEnd(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Handle End key input");
+    LOGV("Handle End key input");
     chewing_handle_End(ctx);
 }
 
@@ -403,7 +402,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_handleLeft(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Handle left input");
+    LOGV("Handle left input");
     chewing_handle_Left(ctx);
 }
 
@@ -415,7 +414,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_handleRight(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Handle right input");
+    LOGV("Handle right input");
     chewing_handle_Right(ctx);
 }
 
@@ -427,7 +426,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_commitString(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return emptyJavaString(env);
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Commit string");
+    LOGV("Commit string");
     char *commit_string = chewing_commit_String(ctx);
     if (!commit_string) return emptyJavaString(env);
     jstring ret_jstring = newJavaStringFromUtf8(env, commit_string);
@@ -458,7 +457,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_commitPreeditBuf(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Commit pre-edit buffer");
+    LOGV("Commit pre-edit buffer");
     return chewing_commit_preedit_buf(ctx);
 }
 
@@ -470,7 +469,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_candOpen(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Open candidates 'window'");
+    LOGV("Open candidates 'window'");
     return chewing_cand_open(ctx);
 }
 
@@ -480,7 +479,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_candClose(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Close candidates 'window'");
+    LOGV("Close candidates 'window'");
     return chewing_cand_close(ctx);
 }
 
@@ -493,8 +492,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_candTotalChoice(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return 0;
     jint total_choice = chewing_cand_TotalChoice(ctx);
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Count of total candidates: %d", (jint) total_choice);
+    LOGV("Count of total candidates: %d", (jint) total_choice);
     return total_choice;
 }
 
@@ -507,8 +505,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_candChooseByIndex(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Choose candidates by index (%d)", (jint) index);
+    LOGV("Choose candidates by index (%d)", (jint) index);
     return chewing_cand_choose_by_index(ctx, index);
 }
 
@@ -520,9 +517,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_candListHasPrev(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return JNI_FALSE;
     jboolean has_prev_bool = chewing_cand_list_has_prev(ctx);
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Checks whether or not (%d) there is a previous (longer) candidate list",
-                        (jint) has_prev_bool);
+    LOGV("Checks whether or not (%d) there is a previous (longer) candidate list", (jint) has_prev_bool);
     return has_prev_bool;
 }
 
@@ -534,9 +529,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_candListHasNext(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return JNI_FALSE;
     jboolean has_next_bool = chewing_cand_list_has_next(ctx);
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Checks whether or not (%d) there is a next (shorter) candidate list",
-                        (jint) has_next_bool);
+    LOGV("Checks whether or not (%d) there is a next (shorter) candidate list", (jint) has_next_bool);
     return has_next_bool;
 }
 
@@ -547,9 +540,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_candListPrev(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
     jint result = chewing_cand_list_prev(ctx);
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Changes current candidate list to previous candidate list (result: %d)",
-                        (jint) result);
+    LOGV("Changes current candidate list to previous candidate list (result: %d)", (jint) result);
     return result;
 }
 
@@ -560,9 +551,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_candListNext(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
     jint result = chewing_cand_list_next(ctx);
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Changes current candidate list to next candidate list (result: %d)",
-                        (jint) result);
+    LOGV("Changes current candidate list to next candidate list (result: %d)", (jint) result);
     return result;
 }
 
@@ -574,9 +563,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_candListFirst(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
     jint result = chewing_cand_list_first(ctx);
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Changes current candidate list to first candidate list (result: %d)",
-                        (jint) result);
+    LOGV("Changes current candidate list to first candidate list (result: %d)", (jint) result);
     return result;
 }
 
@@ -587,9 +574,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_candListLast(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
     jint result = chewing_cand_list_last(ctx);
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Changes current candidate list to last candidate list (result: %d)",
-                        (jint) result);
+    LOGV("Changes current candidate list to last candidate list (result: %d)", (jint) result);
     return result;
 }
 
@@ -632,6 +617,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_convKBStr2Num(
         jobject,
         jstring keyboard_string) {
     std::string kb_str = utf8FromJavaString(env, keyboard_string);
+    if (env->ExceptionCheck()) return 0;
     return chewing_KBStr2Num(kb_str.data());
 }
 
@@ -644,8 +630,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_bufferString(
     char *native_buffer_string = chewing_buffer_String(ctx);
     if (!native_buffer_string) return emptyJavaString(env);
     jstring ret_jstring = newJavaStringFromUtf8(env, native_buffer_string);
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG,
-                        "Outputs current pre-edit buffer");
+    LOGV("Outputs current pre-edit buffer");
     chewing_free(native_buffer_string);
     if (!ret_jstring) return nullptr;
     return ret_jstring;
@@ -895,7 +880,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_handleEsc(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Handle Escape input");
+    LOGV("Handle Escape input");
     chewing_handle_Esc(ctx);
 }
 
@@ -905,7 +890,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_handlePageUp(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Handle PageUp input");
+    LOGV("Handle PageUp input");
     chewing_handle_PageUp(ctx);
 }
 
@@ -916,7 +901,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_handlePageDown(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Handle PageDown input");
+    LOGV("Handle PageDown input");
     chewing_handle_PageDown(ctx);
 }
 
@@ -938,7 +923,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_getShapeMode(
         jlong chewing_ctx_ptr) {
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return 0;
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Get shape mode");
+    LOGV("Get shape mode");
     return chewing_get_ShapeMode(ctx);
 }
 
@@ -972,6 +957,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_configHasOption(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return 0;
     std::string native_option = utf8FromJavaString(env, option);
+    if (env->ExceptionCheck()) return 0;
     return chewing_config_has_option(ctx, native_option.c_str());
 }
 
@@ -984,6 +970,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_configGetInt(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return 0;
     std::string native_option = utf8FromJavaString(env, option);
+    if (env->ExceptionCheck()) return 0;
     return chewing_config_get_int(ctx, native_option.c_str());
 }
 
@@ -996,6 +983,7 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_configSetInt(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
     std::string native_option = utf8FromJavaString(env, option);
+    if (env->ExceptionCheck()) return -1;
     return chewing_config_set_int(ctx, native_option.c_str(), value);
 }
 
@@ -1008,7 +996,9 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_configSetStr(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
     std::string native_option = utf8FromJavaString(env, option);
+    if (env->ExceptionCheck()) return -1;
     std::string native_value = utf8FromJavaString(env, value);
+    if (env->ExceptionCheck()) return -1;
     return chewing_config_set_str(ctx, native_option.c_str(), native_value.data());
 }
 
@@ -1021,11 +1011,11 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_configGetStr(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return emptyJavaString(env);
     std::string native_option = utf8FromJavaString(env, option);
+    if (env->ExceptionCheck()) return nullptr;
     char *fetched_value = nullptr;
     chewing_config_get_str(ctx, native_option.c_str(), &fetched_value);
     if (!fetched_value) return emptyJavaString(env);
-    __android_log_print(ANDROID_LOG_VERBOSE, LOGTAG, "Get config string value: %s",
-                        fetched_value);
+    LOGV("Get config string value: %s", fetched_value);
     jstring ret_jstring = newJavaStringFromUtf8(env, fetched_value);
     chewing_free(fetched_value);
     if (!ret_jstring) return nullptr;
@@ -1085,25 +1075,33 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_userphraseGetAll(
         return nullptr;
     }
 
+    /* Each allocation may fail with an exception pending, after which only DeleteLocalRef
+     * may be called: stop there, and let the exception surface on return. */
     for (size_t i = 0; i < phrases.size(); i++) {
         jobjectArray innerArray = env->NewObjectArray(2, stringClass, nullptr);
-        if (!innerArray) continue;
+        if (!innerArray) break;
 
         jstring phraseStr = newJavaStringFromUtf8(env, phrases[i].first.c_str());
-        jstring bopomofoStr = newJavaStringFromUtf8(env, phrases[i].second.c_str());
+        jstring bopomofoStr = phraseStr ? newJavaStringFromUtf8(env, phrases[i].second.c_str()) : nullptr;
 
-        if (phraseStr) env->SetObjectArrayElement(innerArray, 0, phraseStr);
-        if (bopomofoStr) env->SetObjectArrayElement(innerArray, 1, bopomofoStr);
-
-        env->SetObjectArrayElement(outerArray, static_cast<jsize>(i), innerArray);
+        if (bopomofoStr) {
+            env->SetObjectArrayElement(innerArray, 0, phraseStr);
+            env->SetObjectArrayElement(innerArray, 1, bopomofoStr);
+            env->SetObjectArrayElement(outerArray, static_cast<jsize>(i), innerArray);
+        }
 
         if (phraseStr) env->DeleteLocalRef(phraseStr);
         if (bopomofoStr) env->DeleteLocalRef(bopomofoStr);
         env->DeleteLocalRef(innerArray);
+        if (env->ExceptionCheck()) break;
     }
 
     env->DeleteLocalRef(stringClass);
     env->DeleteLocalRef(stringArrayClass);
+    if (env->ExceptionCheck()) {
+        env->DeleteLocalRef(outerArray);
+        return nullptr;
+    }
     return outerArray;
 }
 
@@ -1117,7 +1115,9 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_userphraseAdd(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
     std::string native_phrase = utf8FromJavaString(env, phrase);
+    if (env->ExceptionCheck()) return -1;
     std::string native_bopomofo = utf8FromJavaString(env, bopomofo);
+    if (env->ExceptionCheck()) return -1;
     return chewing_userphrase_add(ctx, native_phrase.c_str(), native_bopomofo.c_str());
 }
 
@@ -1131,7 +1131,9 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_userphraseRemove(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return -1;
     std::string native_phrase = utf8FromJavaString(env, phrase);
+    if (env->ExceptionCheck()) return -1;
     std::string native_bopomofo = utf8FromJavaString(env, bopomofo);
+    if (env->ExceptionCheck()) return -1;
     return chewing_userphrase_remove(ctx, native_phrase.c_str(), native_bopomofo.c_str());
 }
 
@@ -1145,6 +1147,8 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_userphraseLookup(
     auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
     if (!ctx) return 0;
     std::string native_phrase = utf8FromJavaString(env, phrase);
+    if (env->ExceptionCheck()) return 0;
     std::string native_bopomofo = utf8FromJavaString(env, bopomofo);
+    if (env->ExceptionCheck()) return 0;
     return chewing_userphrase_lookup(ctx, native_phrase.c_str(), native_bopomofo.c_str());
 }
