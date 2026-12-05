@@ -26,7 +26,7 @@ git clone --recursive https://github.com/hiroshiyui/GuilelessBopomofo.git
 ./gradlew bumpPatchVersion              # Increment versionCode and patch in versionName
 ```
 
-**Prerequisites**: Rust toolchain (installed automatically via `rustup` if missing during build). CMake 3.24+ and NDK 28.1.13356709 (configured in Android SDK).
+**Prerequisites**: [`rustup`](https://rustup.rs/), which the build does not install (it stops with a message if `rustup` is missing); the build then installs the Rust toolchain and Android targets pinned in `app/rust-toolchain.toml`. CMake 3.24+ and NDK 29.0.14206865 (configured in Android SDK).
 
 **Pre-build steps run automatically**: `installSpecifiedRustToolchain` and `copyChewingDataFiles` are wired as `preBuild` dependencies. The latter triggers `prepareChewing` -> `buildChewingData` -> `copyChewingDataFiles`, which compiles libchewing dictionary data and copies the v4 dictionary (`static_dict.bin`, `static_words.bin`, `static_lm.bin`) plus `swkb.dat`, `symbols.dat` into `app/src/main/assets/`. The v4 language model sources in the nested `data` submodule are Git LFS files, so `git lfs` must be installed and `git lfs pull` run there.
 

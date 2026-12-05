@@ -34,7 +34,6 @@ android {
             cmake {
                 // Suppress warnings from libchewing (third-party submodule)
                 cFlags("-Wno-unused-function", "-Wno-unused-but-set-variable")
-                cppFlags += listOf("")
             }
         }
         vectorDrawables {
@@ -114,10 +113,13 @@ val chewingDataFiles = listOf(
 val obsoleteChewingDataFiles = listOf("tsi.dat", "word.dat", "rare_dict.bin")
 val chewingAssetsPath: String = "${rootDir}/app/src/main/assets"
 
-val rustupAvailable = providers.exec {
-    isIgnoreExitValue = true
-    commandLine("rustup", "-V")
-}.result.map { it.exitValue == 0 }.getOrElse(false)
+// Running a missing program throws rather than failing with an exit value.
+val rustupAvailable = runCatching {
+    providers.exec {
+        isIgnoreExitValue = true
+        commandLine("rustup", "-V")
+    }.result.get().exitValue == 0
+}.getOrDefault(false)
 
 tasks.register<Exec>("prepareChewing") {
     workingDir(chewingLibraryPath)
@@ -170,18 +172,19 @@ tasks.register<Copy>("copyChewingDataFiles") {
     into(chewingAssetsPath)
 }
 
-tasks.register<Exec>("installRustup") {
-    onlyIf { !rustupAvailable }
-    commandLine(
-        "curl", "--proto", "'=https'", "--tlsv1.2", "-sSf", "https://sh.rustup.rs", "|", "sh", "-s", "--", "--default-toolchain", "none"
-    )
-}
-
+// Installs the Rust toolchain app/rust-toolchain.toml pins, with its Android targets; does
+// nothing when they are already there. Installing rustup itself is left to the developer.
 tasks.register<Exec>("installSpecifiedRustToolchain") {
-    dependsOn("installRustup")
-    onlyIf { !rustupAvailable }
-    // follows rust-toolchain.toml
-    commandLine("rustup", "install")
+    workingDir(projectDir)
+    commandLine("rustup", "toolchain", "install", "--no-self-update")
+    doFirst {
+        if (!rustupAvailable) {
+            throw GradleException(
+                "rustup is required to build libchewing but was not found on the PATH. " +
+                    "Install it from https://rustup.rs/ and run the build again."
+            )
+        }
+    }
 }
 
 tasks.preBuild {
