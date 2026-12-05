@@ -89,7 +89,57 @@ class ImeDriver(private val device: UiDevice) {
     }
 
     /** What the focused test field holds. */
-    fun fieldText(): String = device.findObjects(By.clazz(EditText::class.java)).first().text.orEmpty()
+    fun fieldText(): String = fieldText(TEXT_FIELD)
+
+    /** What the [index]th test field holds: [TEXT_FIELD] or [NUMBER_FIELD]. */
+    fun fieldText(index: Int): String = field(index).text.orEmpty()
+
+    private fun field(index: Int): UiObject2 {
+        val deadline = System.currentTimeMillis() + ACTION_TIMEOUT_MS
+        var fields = device.findObjects(By.clazz(EditText::class.java))
+        while (fields.size <= index && System.currentTimeMillis() < deadline) {
+            Thread.sleep(100)
+            fields = device.findObjects(By.clazz(EditText::class.java))
+        }
+        return requireNotNull(fields.getOrNull(index)) { "no test field #$index" }
+    }
+
+    /**
+     * Taps the [index]th test field, which takes the focus, and waits for the keyboard to
+     * be up for it.
+     */
+    fun tapField(index: Int) {
+        field(index).click()
+        device.waitForIdle()
+        keyboardView()
+        // the field's own start of input reaches the service through the main thread
+        instrumentation.waitForIdleSync()
+    }
+
+    /** Runs [block] on the main thread, where the service uses libchewing, and returns what it gives. */
+    fun <T> onMainThread(block: () -> T): T {
+        var result: Result<T>? = null
+        instrumentation.runOnMainSync { result = runCatching(block) }
+        return requireNotNull(result).getOrThrow()
+    }
+
+    /** Waits for [condition], asked on the main thread, to hold; returns whether it did. */
+    fun waitOnMainThreadFor(condition: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + ACTION_TIMEOUT_MS
+        while (!onMainThread(condition) && System.currentTimeMillis() < deadline) Thread.sleep(100)
+        return onMainThread(condition)
+    }
+
+    /** Whether the keyboard shows [keyboard]'s keys, all of them, waiting a little for it to. */
+    fun showsKeyboard(keyboard: SoftKeyboard): Boolean {
+        val expected = specKeys(keyboard).size
+        val deadline = System.currentTimeMillis() + ACTION_TIMEOUT_MS
+        while (keys().size != expected && System.currentTimeMillis() < deadline) Thread.sleep(100)
+        return keys().size == expected
+    }
+
+    /** Whether the keyboard has been put away, waiting a little for it to go. */
+    fun keyboardGone(): Boolean = device.wait(Until.gone(By.res(IME_ROOT_TEST_TAG)), ACTION_TIMEOUT_MS) == true
 
     /** Waits for the field to hold [length] characters and returns them. */
     fun waitForFieldLength(length: Int): String {
@@ -100,9 +150,12 @@ class ImeDriver(private val device: UiDevice) {
         return text
     }
 
-    fun waitForFieldText(expected: String) {
+    fun waitForFieldText(expected: String) = waitForFieldText(TEXT_FIELD, expected)
+
+    /** Waits for the [index]th test field to hold [expected]. */
+    fun waitForFieldText(index: Int, expected: String) {
         device.wait(Until.hasObject(By.clazz(EditText::class.java).text(expected)), ACTION_TIMEOUT_MS)
-        assertEquals(expected, fieldText())
+        assertEquals(expected, fieldText(index))
     }
 
     fun keyboardView(): UiObject2 =
@@ -143,6 +196,12 @@ class ImeDriver(private val device: UiDevice) {
     }
 
     companion object {
+        /** The engineering screen's first test field, a plain text one, which has the focus at first. */
+        const val TEXT_FIELD = 0
+
+        /** The engineering screen's second test field, a number one. */
+        const val NUMBER_FIELD = 1
+
         private const val LAUNCH_TIMEOUT_MS = 5000L
         private const val ACTION_TIMEOUT_MS = 3000L
         private const val IME_SWITCH_SETTLE_MS = 1500L

@@ -30,12 +30,15 @@ import androidx.annotation.VisibleForTesting
  * calling one. Everything here must be called from the main thread, as the context is not
  * thread-safe.
  */
-class Chewing {
+class Chewing @VisibleForTesting internal constructor(loadLibrary: () -> Unit) {
+    constructor() : this({ System.loadLibrary(NATIVE_LIBRARY) })
+
     private val logTag = "Chewing"
 
-    // Why the native library could not be loaded, or null once it is.
+    // Why the native library could not be loaded, or null once it is. Tests hand in a
+    // [loadLibrary] that fails, to play a device without the library.
     private val libraryLoadFailure: UnsatisfiedLinkError? = try {
-        System.loadLibrary("libchewing_android_jni")
+        loadLibrary()
         null
     } catch (exception: UnsatisfiedLinkError) {
         Log.e(logTag, "Failed to load native library", exception)
@@ -174,5 +177,9 @@ class Chewing {
         if (context == 0L) return
         nativeDelete(context)
         context = 0
+    }
+
+    private companion object {
+        const val NATIVE_LIBRARY = "libchewing_android_jni"
     }
 }

@@ -28,16 +28,23 @@ import java.io.File
 import java.io.FileOutputStream
 import org.ghostsinthelab.apps.guilelessbopomofo.enums.DirectionKey
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
+import org.ghostsinthelab.apps.guilelessbopomofo.enums.Layout
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.CapsLock
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Del
+import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Down
+import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.End
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Enter
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Escape
+import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Home
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Left
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.PhysicalKeyHandler
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Right
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Shift
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Space
+import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.Up
+import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.VolumeDown
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.VolumeUp
+import org.ghostsinthelab.apps.guilelessbopomofo.utils.KeyEventExtension
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -555,5 +562,188 @@ class PhysicalKeyHandlerInstrumentedTest {
         val result = del.onKeyLongPress(host, KeyEvent.KEYCODE_DEL, event)
 
         assertFalse(result)
+    }
+
+    // ========== Volume keys ==========
+
+    private fun keyDown(keyCode: Int, metaState: Int = 0) = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, keyCode, 0, metaState)
+
+    /** ㄋㄧˇ, which converts to a character with more than a page of candidates, opened. */
+    private fun openManyCandidates() {
+        typeBopomofoKeys("su3")
+        ChewingBridge.chewing.candOpen()
+        assertTrue("the candidates should be open", ChewingUtil.candidateWindowOpened())
+        assertTrue("ㄋㄧˇ should have more than one page of candidates", ChewingBridge.chewing.candTotalPage() > 1)
+        assertEquals(0, ChewingBridge.chewing.candCurrentPage())
+    }
+
+    @Test
+    fun volumeDown_withTheCandidatesOpen_turnsToTheNextPage() {
+        openManyCandidates()
+
+        assertTrue(VolumeDown().onKeyDown(host, KeyEvent.KEYCODE_VOLUME_DOWN, keyDown(KeyEvent.KEYCODE_VOLUME_DOWN)))
+        assertEquals(1, ChewingBridge.chewing.candCurrentPage())
+        assertEquals(listOf(ImeAction.DirectionKeyDown(DirectionKey.RIGHT)), host.actions)
+    }
+
+    @Test
+    fun volumeUp_withTheCandidatesOpen_turnsBackAPage() {
+        openManyCandidates()
+        VolumeDown().onKeyDown(host, KeyEvent.KEYCODE_VOLUME_DOWN, keyDown(KeyEvent.KEYCODE_VOLUME_DOWN))
+        clearEventLists()
+
+        assertTrue(VolumeUp().onKeyDown(host, KeyEvent.KEYCODE_VOLUME_UP, keyDown(KeyEvent.KEYCODE_VOLUME_UP)))
+        assertEquals(0, ChewingBridge.chewing.candCurrentPage())
+        assertEquals(listOf(ImeAction.DirectionKeyDown(DirectionKey.LEFT)), host.actions)
+    }
+
+    @Test
+    fun volumeDown_withNoCandidates_isLeftToAndroid_evenWithSomethingInTheBuffer() {
+        typeBopomofoKeys("su3")
+        val cursorBefore = ChewingBridge.chewing.cursorCurrent()
+
+        assertFalse(VolumeDown().onKeyDown(host, KeyEvent.KEYCODE_VOLUME_DOWN, keyDown(KeyEvent.KEYCODE_VOLUME_DOWN)))
+        assertEquals(emptyList<ImeAction>(), host.actions)
+        assertEquals("the buffer's cursor stays where it was", cursorBefore, ChewingBridge.chewing.cursorCurrent())
+    }
+
+    // ========== Up and Down ==========
+
+    @Test
+    fun up_withAnEmptyBuffer_movesInTheTextField() {
+        assertTrue(Up().onKeyDown(host, KeyEvent.KEYCODE_DPAD_UP, keyDown(KeyEvent.KEYCODE_DPAD_UP)))
+        assertEquals(listOf(ImeAction.SendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_UP)), host.actions)
+    }
+
+    @Test
+    fun up_withSomethingInTheBuffer_isSwallowed() {
+        typeBopomofoKeys("su3")
+        val bufferBefore = ChewingBridge.chewing.bufferStringStatic()
+
+        assertTrue(Up().onKeyDown(host, KeyEvent.KEYCODE_DPAD_UP, keyDown(KeyEvent.KEYCODE_DPAD_UP)))
+        assertEquals(emptyList<ImeAction>(), host.actions)
+        assertEquals(bufferBefore, ChewingBridge.chewing.bufferStringStatic())
+    }
+
+    @Test
+    fun down_withAnEmptyBuffer_movesInTheTextField() {
+        assertTrue(Down().onKeyDown(host, KeyEvent.KEYCODE_DPAD_DOWN, keyDown(KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertEquals(listOf(ImeAction.SendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_DOWN)), host.actions)
+        assertTrue(ChewingUtil.candidateWindowClosed())
+    }
+
+    @Test
+    fun down_withSomethingInTheBuffer_opensTheCandidates() {
+        typeBopomofoKeys("su3")
+
+        assertTrue(Down().onKeyDown(host, KeyEvent.KEYCODE_DPAD_DOWN, keyDown(KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue("the candidates should be open", ChewingUtil.candidateWindowOpened())
+        assertEquals(listOf(ImeAction.SwitchToLayout(Layout.CANDIDATES)), host.actions)
+    }
+
+    // ========== Home and End ==========
+
+    @Test
+    fun home_withAnEmptyBuffer_goesToTheStartOfTheTextField() {
+        assertTrue(Home().onKeyDown(host, KeyEvent.KEYCODE_MOVE_HOME, keyDown(KeyEvent.KEYCODE_MOVE_HOME)))
+        assertEquals(listOf(ImeAction.SendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_HOME)), host.actions)
+    }
+
+    @Test
+    fun home_withSomethingInTheBuffer_goesToTheStartOfTheBuffer() {
+        typeBopomofoKeys("su3")
+
+        assertTrue(Home().onKeyDown(host, KeyEvent.KEYCODE_MOVE_HOME, keyDown(KeyEvent.KEYCODE_MOVE_HOME)))
+        assertEquals(listOf(ImeAction.UpdateCursorPositionToBegin), host.actions)
+    }
+
+    @Test
+    fun end_withAnEmptyBuffer_goesToTheEndOfTheTextField() {
+        assertTrue(End().onKeyDown(host, KeyEvent.KEYCODE_MOVE_END, keyDown(KeyEvent.KEYCODE_MOVE_END)))
+        assertEquals(listOf(ImeAction.SendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_END)), host.actions)
+    }
+
+    @Test
+    fun end_withSomethingInTheBuffer_goesToTheEndOfTheBuffer() {
+        typeBopomofoKeys("su3")
+
+        assertTrue(End().onKeyDown(host, KeyEvent.KEYCODE_MOVE_END, keyDown(KeyEvent.KEYCODE_MOVE_END)))
+        assertEquals(listOf(ImeAction.UpdateCursorPositionToEnd), host.actions)
+    }
+
+    // ========== Ctrl + Left / Right ==========
+
+    @Test
+    fun ctrlRight_withTheBuffersEmpty_isLeftToTheTextField() {
+        val event = keyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_CTRL_ON)
+
+        assertFalse(Right().onKeyDown(host, KeyEvent.KEYCODE_DPAD_RIGHT, event))
+        assertEquals(emptyList<ImeAction>(), host.actions)
+    }
+
+    @Test
+    fun ctrlLeft_withConvertedText_jumpsToTheStartOfTheBuffer() {
+        typeBopomofoKeys("su3ji4") // 你 and another character after it
+        assertEquals(2, ChewingBridge.chewing.cursorCurrent())
+
+        assertTrue(Left().onKeyDown(host, KeyEvent.KEYCODE_DPAD_LEFT, keyDown(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.META_CTRL_ON)))
+        assertEquals(0, ChewingBridge.chewing.cursorCurrent())
+        assertEquals(listOf(ImeAction.UpdateCursorPosition), host.actions)
+    }
+
+    @Test
+    fun ctrlRight_withConvertedText_jumpsToTheEndOfTheBuffer() {
+        typeBopomofoKeys("su3ji4")
+        ChewingBridge.chewing.handleHome()
+        assertEquals(0, ChewingBridge.chewing.cursorCurrent())
+
+        assertTrue(Right().onKeyDown(host, KeyEvent.KEYCODE_DPAD_RIGHT, keyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_CTRL_ON)))
+        assertEquals(2, ChewingBridge.chewing.cursorCurrent())
+        assertEquals(listOf(ImeAction.UpdateCursorPosition), host.actions)
+    }
+
+    @Test
+    fun ctrlRight_withTheCandidatesOpen_turnsThePageAsAPlainRightWould() {
+        openManyCandidates()
+
+        assertTrue(Right().onKeyDown(host, KeyEvent.KEYCODE_DPAD_RIGHT, keyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_CTRL_ON)))
+        assertEquals(1, ChewingBridge.chewing.candCurrentPage())
+        assertEquals(listOf(ImeAction.DirectionKeyDown(DirectionKey.RIGHT)), host.actions)
+    }
+
+    // ========== KeyEventExtension ==========
+
+    private val keyEventExtension = object : KeyEventExtension {}
+
+    private fun isNumPadKey(keyCode: Int): Boolean = with(keyEventExtension) { keyDown(keyCode).isNumPadKey() }
+
+    @Test
+    fun numPadDigitsAndOperators_areNumPadKeys() {
+        listOf(
+            KeyEvent.KEYCODE_NUMPAD_0, KeyEvent.KEYCODE_NUMPAD_5, KeyEvent.KEYCODE_NUMPAD_9,
+            KeyEvent.KEYCODE_NUMPAD_DIVIDE, KeyEvent.KEYCODE_NUMPAD_MULTIPLY, KeyEvent.KEYCODE_NUMPAD_SUBTRACT,
+        ).forEach { keyCode ->
+            assertTrue(KeyEvent.keyCodeToString(keyCode), isNumPadKey(keyCode))
+        }
+    }
+
+    @Test
+    fun theMainKeyboardsDigitsAndLetters_areNoNumPadKeys() {
+        listOf(KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_A)
+            .forEach { keyCode ->
+                assertFalse(KeyEvent.keyCodeToString(keyCode), isNumPadKey(keyCode))
+            }
+    }
+
+    @Test
+    fun theRestOfTheNumPadsPrintingKeys_areNumPadKeysToo() {
+        listOf(
+            KeyEvent.KEYCODE_NUMPAD_ADD, KeyEvent.KEYCODE_NUMPAD_DOT, KeyEvent.KEYCODE_NUMPAD_COMMA,
+            KeyEvent.KEYCODE_NUMPAD_EQUALS, KeyEvent.KEYCODE_NUMPAD_LEFT_PAREN, KeyEvent.KEYCODE_NUMPAD_RIGHT_PAREN,
+        ).forEach { keyCode ->
+            assertTrue(KeyEvent.keyCodeToString(keyCode), isNumPadKey(keyCode))
+        }
+        // the keypad's Enter is an Enter, with all an Enter does in the buffers
+        assertFalse(isNumPadKey(KeyEvent.KEYCODE_NUMPAD_ENTER))
     }
 }

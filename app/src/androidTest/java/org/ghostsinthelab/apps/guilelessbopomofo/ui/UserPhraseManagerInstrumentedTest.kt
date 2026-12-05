@@ -18,14 +18,16 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.ghostsinthelab.apps.guilelessbopomofo.ChewingBridge
-import org.ghostsinthelab.apps.guilelessbopomofo.ChewingTestSetup
 import org.ghostsinthelab.apps.guilelessbopomofo.ChewingUtil
+import org.ghostsinthelab.apps.guilelessbopomofo.IsolatedChewingData
 import org.ghostsinthelab.apps.guilelessbopomofo.UserPhrase
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.settings.UserPhraseManagerScreen
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.theme.GuilelessTheme
@@ -49,9 +51,14 @@ class UserPhraseManagerInstrumentedTest {
 
     private val phrase = UserPhrase("重複測試", "ㄔㄨㄥˊ ㄈㄨˋ ㄘㄜˋ ㄕˋ")
 
+    private val appContext = InstrumentationRegistry.getInstrumentation().targetContext
+
+    // libchewing's data of the test's own, so the user's phrases on the device are never touched
+    private val data = IsolatedChewingData()
+
     @Before
     fun listThePhraseTwice() {
-        ChewingTestSetup.connect(InstrumentationRegistry.getInstrumentation().targetContext)
+        data.installAndConnect()
         val chewing = ChewingBridge.chewing
 
         chewing.userphraseAdd(phrase.phrase, phrase.bopomofo)
@@ -67,11 +74,11 @@ class UserPhraseManagerInstrumentedTest {
     }
 
     @After
-    fun removeThePhrase() {
-        ChewingBridge.chewing.userphraseRemove(phrase.phrase, phrase.bopomofo)
-        ChewingBridge.chewing.handleEsc()
-        Thread.sleep(DICTIONARY_WRITE_MILLIS)
-        ChewingBridge.chewing.delete()
+    fun tearDown() {
+        // the phrase goes with the test's directory
+        data.close()
+        // Leave libchewing on the app's own data, as the input method expects to find it.
+        ChewingUtil.ensureChewingConnected(appContext)
     }
 
     @Test
@@ -81,7 +88,11 @@ class UserPhraseManagerInstrumentedTest {
 
     @Test
     fun theManager_showsThePhraseOnce() {
-        composeRule.setContent { GuilelessTheme { UserPhraseManagerScreen() } }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalContext provides IsolatedChewingContext(LocalContext.current, data.dir)) {
+                GuilelessTheme { UserPhraseManagerScreen() }
+            }
+        }
         composeRule.onAllNodesWithText(phrase.phrase).assertCountEquals(1)
     }
 

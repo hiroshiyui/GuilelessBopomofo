@@ -19,6 +19,7 @@
 package org.ghostsinthelab.apps.guilelessbopomofo.ui.ime
 
 import android.os.Build
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -306,8 +307,9 @@ internal fun String.utf16RangeOfCharacter(characterIndex: Int): IntRange? {
 }
 
 /** English words to pick from, most likely first; swipe it for the less likely ones. */
+@VisibleForTesting
 @Composable
-private fun SuggestionStrip(words: List<String>) {
+internal fun SuggestionStrip(words: List<String>) {
     val listState = rememberLazyListState()
     // A new list starts from its beginning.
     LaunchedEffect(words) { listState.scrollToItem(0) }

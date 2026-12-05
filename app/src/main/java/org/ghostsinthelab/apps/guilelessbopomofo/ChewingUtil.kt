@@ -24,6 +24,7 @@ import android.view.KeyEvent
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import org.ghostsinthelab.apps.guilelessbopomofo.enums.DirectionKey
 import org.ghostsinthelab.apps.guilelessbopomofo.enums.EnterKeyIntent
 import org.ghostsinthelab.apps.guilelessbopomofo.enums.Layout
@@ -88,10 +89,17 @@ object ChewingUtil {
      * libchewing cannot start properly.
      */
     fun ensureChewingConnected(context: Context) {
+        ensureChewingConnected(context.applicationInfo.dataDir, context.assets::open)
+    }
+
+    /**
+     * [ensureChewingConnected] on the libchewing data under [dataPath], installing the
+     * dictionaries [openAsset] opens, which tests choose.
+     */
+    internal fun ensureChewingConnected(dataPath: String, openAsset: (String) -> InputStream) {
         if (ChewingBridge.chewing.context != 0L) return
-        val dataPath = context.applicationInfo.dataDir
         try {
-            setupChewingData(context, dataPath)
+            setupChewingData(dataPath, openAsset)
         } catch (exception: IOException) {
             throw Chewing.ChewingInitException("Unable to install the dictionaries", exception)
         }
@@ -135,7 +143,16 @@ object ChewingUtil {
      * none then, and the input method, if it is running, has been told so.
      */
     fun flushContext(context: Context) {
-        reconnect(context.applicationInfo.dataDir)
+        flushContext(context.applicationInfo.dataDir)
+    }
+
+    /**
+     * [flushContext] on the libchewing data under [dataPath], which tests choose.
+     *
+     * @throws Chewing.ChewingInitException as [flushContext] does.
+     */
+    internal fun flushContext(dataPath: String) {
+        reconnect(dataPath)
     }
 
     /**
@@ -197,6 +214,16 @@ object ChewingUtil {
      * @throws IOException if the dictionaries cannot be installed.
      */
     fun setupChewingData(context: Context, dataPath: String) {
+        setupChewingData(dataPath, context.assets::open)
+    }
+
+    /**
+     * [setupChewingData], copying each dictionary out of what [openAsset] opens for its
+     * name, so that tests can cut an install short.
+     *
+     * @throws IOException if the dictionaries cannot be installed.
+     */
+    internal fun setupChewingData(dataPath: String, openAsset: (String) -> InputStream) {
         val chewingDataDir = File(dataPath)
 
         OBSOLETE_DATA_FILES.forEach { File(chewingDataDir, it).delete() }
@@ -213,7 +240,7 @@ object ChewingUtil {
 
         Log.d(logTag, "Install Chewing data files.")
         chewingDataAppVersionTxt.delete()
-        installChewingData(context, dataPath)
+        installChewingData(dataPath, openAsset)
         chewingDataAppVersionTxt.writeBytes(appVersion)
     }
 
@@ -249,13 +276,13 @@ object ChewingUtil {
      *
      * @throws IOException if any of them cannot be copied.
      */
-    private fun installChewingData(context: Context, dataPath: String) {
+    private fun installChewingData(dataPath: String, openAsset: (String) -> InputStream) {
         val chewingDataDir = File(dataPath)
         for (file in DATA_FILES) {
             Log.d(logTag, "Copying ${file}...")
             val partialFile = File(chewingDataDir, file + PARTIAL_FILE_SUFFIX)
             try {
-                context.assets.open(file).use { input ->
+                openAsset(file).use { input ->
                     FileOutputStream(partialFile).use { output ->
                         input.copyTo(output)
                         output.fd.sync()
