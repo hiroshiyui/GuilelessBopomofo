@@ -22,8 +22,13 @@ import android.view.KeyEvent
 
 /** Extra questions to ask a [KeyEvent]; implemented by whoever handles them. */
 interface KeyEventExtension {
-    /** Whether the key is on the numeric keypad, which types past libchewing. */
-    fun KeyEvent.isNumPadKey(): Boolean {
-        return this.keyCode in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_SUBTRACT
-    }
+    /**
+     * Whether the key is one of the numeric keypad's printing keys, which type past libchewing:
+     * a keypad `.` is a decimal point, never a Chinese full stop. Its Enter is left to Enter.
+     */
+    fun KeyEvent.isNumPadKey(): Boolean = this.keyCode in NUM_PAD_PRINTING_KEYS
 }
+
+// The keypad's digits and operators run from NUMPAD_0 to NUMPAD_RIGHT_PAREN, Enter among them.
+private val NUM_PAD_PRINTING_KEYS: Set<Int> =
+    (KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_RIGHT_PAREN).toSet() - KeyEvent.KEYCODE_NUMPAD_ENTER

@@ -143,6 +143,9 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     private val clearWordHistory: () -> Unit = { englishSuggestions.clearHistory() }
     private val chewingReconnected: () -> Unit = { onChewingReconnected() }
 
+    // tells a field newly started from the one typed in so far, see onStartInput()
+    private val textFieldTracker = TextFieldTracker()
+
     // Phone and number fields type in alphanumerical mode; the mode the user had goes back
     // on with the next field of another kind.
     private val numberFieldMode = NumberFieldMode(
@@ -344,6 +347,31 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     override fun onFinishInput() {
         super.onFinishInput()
         Log.d(logTag, "onFinishInput()")
+        discardTyping()
+    }
+
+    // Moving to another field of the same screen only restarts input, without onFinishInput():
+    // what was being typed goes all the same, rather than end up in the field moved to.
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        val field = attribute?.let(::describeField) ?: return
+        if (textFieldTracker.onStartInput(field, attribute.initialSelStart, attribute.initialSelEnd, restarting)) {
+            discardTyping()
+        }
+    }
+
+    private fun describeField(info: EditorInfo) = TextFieldTracker.Field(
+        packageName = info.packageName,
+        fieldId = info.fieldId,
+        fieldName = info.fieldName,
+        inputType = info.inputType,
+        imeOptions = info.imeOptions,
+        privateImeOptions = info.privateImeOptions,
+        hintText = info.hintText?.toString(),
+    )
+
+    // What was typed for a field that is no longer typed in goes, unseen and unlearned.
+    private fun discardTyping() {
         if (!isChewingConnected) return
         ChewingBridge.chewing.candClose()
         ChewingBridge.chewing.cleanPreeditBuf()
@@ -357,6 +385,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        textFieldTracker.onSelectionUpdated(newSelStart, newSelEnd)
         // the selection moving while Shift is held, e.g. a Shift-click with a mouse, is no tap
         physicalKeyInput.onSelectionMoved()
         englishSuggestions.onSelectionUpdated(newSelStart, newSelEnd)
