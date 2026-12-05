@@ -22,6 +22,11 @@ git clone --recursive https://github.com/hiroshiyui/GuilelessBopomofo.git
 #   add -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true, or AGP uninstalls the app
 #   afterwards, which also drops Guileless Bopomofo from the enabled keyboards
 
+# Coverage (JaCoCo; only the debug build is instrumented for it)
+./gradlew :app:createDebugUnitTestCoverageReport   # JVM + Robolectric tests -> app/build/reports/coverage/test/debug/index.html
+./gradlew :app:createDebugCoverageReport -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+#   runs the instrumented tests on the device first -> app/build/reports/coverage/androidTest/debug/connected/index.html
+
 # Version management
 ./gradlew bumpPatchVersion              # Increment versionCode and patch in versionName
 ```

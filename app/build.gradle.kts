@@ -1,3 +1,5 @@
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+
 plugins {
     id("com.android.application")
     id("kotlin-parcelize")
@@ -63,6 +65,11 @@ android {
         }
         debug {
             isMinifyEnabled = false
+
+            // Coverage reports, from createDebugUnitTestCoverageReport and
+            // createDebugCoverageReport; only the debug APK is instrumented for them.
+            enableUnitTestCoverage = true
+            enableAndroidTestCoverage = true
         }
     }
 
@@ -75,7 +82,16 @@ android {
 
     testOptions {
         unitTests {
+            // Robolectric needs the merged resources to render the settings screens on the JVM.
             isIncludeAndroidResources = true
+            all {
+                // Robolectric loads the app's classes in its own class loader, which JaCoCo
+                // only counts with these.
+                it.extensions.configure(JacocoTaskExtension::class) {
+                    isIncludeNoLocationClasses = true
+                    excludes = listOf("jdk.internal.*")
+                }
+            }
         }
     }
 
@@ -270,5 +286,12 @@ dependencies {
     implementation(libs.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.core)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.androidx.core)
+    // ui-test-junit4 brings Espresso 3.5, which Robolectric's newer SDKs break.
+    testImplementation(libs.espresso.core)
+    testImplementation(libs.ext.junit)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }
