@@ -55,6 +55,12 @@ class EnglishPredictionRankTest {
     }
 
     @Test
+    fun rightAfterASpace_duplicateFollowersAreOfferedOnce() {
+        // a learned follower that the bigram list also has, "all" then "the" say
+        assertEquals(listOf("the", "of", "time"), rank(listOf("the", "the", "of", "time"), emptyList(), ""))
+    }
+
+    @Test
     fun followersFollowTheTypedCase() {
         assertEquals(listOf("Well"), rank(listOf("well"), emptyList(), "W"))
         assertEquals(listOf("WELL"), rank(listOf("well"), emptyList(), "WE"))

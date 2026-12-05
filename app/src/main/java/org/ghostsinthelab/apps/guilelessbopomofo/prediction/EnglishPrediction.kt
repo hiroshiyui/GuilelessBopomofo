@@ -298,10 +298,12 @@ class EnglishPrediction(
         /**
          * Right after a space, the words that follow the previous one. While a word is being
          * typed, those of them it could become come first, in the letter case [prefix]
-         * suggests, then the plain [completions] of it.
+         * suggests, then the plain [completions] of it. Each word is offered once: the strip
+         * keys its buttons by word, and a word twice over crashes it.
          */
         internal fun rank(followers: List<String>, completions: List<String>, prefix: String, limit: Int): List<String> {
-            if (prefix.isEmpty()) return followers.take(limit)
+            // the user's own followers come along with the list's, and may well be among them
+            if (prefix.isEmpty()) return followers.distinct().take(limit)
 
             val key = prefix.lowercase(Locale.ROOT)
             val likelyCompletions = followers
