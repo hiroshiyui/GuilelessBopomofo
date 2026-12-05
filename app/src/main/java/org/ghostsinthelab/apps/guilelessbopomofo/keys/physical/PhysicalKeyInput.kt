@@ -19,14 +19,8 @@ package org.ghostsinthelab.apps.guilelessbopomofo.keys.physical
 
 import android.util.Log
 import android.view.KeyEvent
-import android.view.KeyEvent.KEYCODE_A
-import android.view.KeyEvent.KEYCODE_C
 import android.view.KeyEvent.KEYCODE_GRAVE
 import android.view.KeyEvent.KEYCODE_I
-import android.view.KeyEvent.KEYCODE_R
-import android.view.KeyEvent.KEYCODE_V
-import android.view.KeyEvent.KEYCODE_X
-import android.view.KeyEvent.KEYCODE_Z
 import android.view.KeyEvent.META_SHIFT_ON
 import android.view.inputmethod.InputConnection
 import org.ghostsinthelab.apps.guilelessbopomofo.BopomofoPhysicalKeyboards
@@ -155,7 +149,15 @@ class PhysicalKeyInput(
             true
         }
 
-        event.isCtrlPressed -> handleCtrlKeySequence(event)
+        // Ctrl-C, Ctrl-X, Ctrl-V and every other Ctrl shortcut are the app's: Android hands it
+        // the key as it is, so each app, a terminal say, answers it its own way. What waits in
+        // the pre-edit buffer goes into the text field first, so that a paste lands after it,
+        // and a copy or a cut can take it.
+        event.isCtrlPressed -> {
+            if (event.repeatCount == 0) commitPreEditBuffer()
+            false
+        }
+
         // Alt or Meta held, and the key types nothing with it: a shortcut, not a character
         (event.isAltPressed || event.isMetaPressed) && event.unicodeChar == 0 -> false
         else -> {
@@ -247,11 +249,17 @@ class PhysicalKeyInput(
     // The numeric keypad types past libchewing, Num Lock and all, but only after what is
     // waiting in the pre-edit buffer, which goes first so the digits land after it.
     private fun typeNumPadKeyDown(event: KeyEvent) {
-        if (event.repeatCount == 0 && ChewingBridge.chewing.bufferLen() > 0) {
-            ChewingBridge.chewing.commitPreeditBuf()
-            host.dispatch(ImeAction.UpdateBufferViews)
-        }
+        if (event.repeatCount == 0) commitPreEditBuffer()
         editor.sendKeyEventToField(event)
+    }
+
+    // Puts what waits in the pre-edit buffer into the text field, ahead of a key the field
+    // itself is about to answer; candidates still on offer are put away unchosen.
+    private fun commitPreEditBuffer() {
+        if (ChewingBridge.chewing.bufferLen() == 0) return
+        keyboardController.returnToMainLayout()
+        ChewingBridge.chewing.commitPreeditBuf()
+        host.dispatch(ImeAction.UpdateBufferViews)
     }
 
     private fun handleGraveKeyForSymbols(event: KeyEvent): Boolean {
@@ -262,29 +270,10 @@ class PhysicalKeyInput(
         return false
     }
 
-    /** @return whether the Ctrl shortcut was one of ours; the rest are the text field's. */
-    private fun handleCtrlKeySequence(event: KeyEvent): Boolean {
-        val menuAction = CTRL_SHORTCUTS[event.keyCode] ?: return false
-        editor.inputConnection?.performContextMenuAction(menuAction)
-        return true
-    }
-
     private fun releaseShiftKeyIfNeeded() {
         if (uiState.shiftKeyState.isActive && !uiState.shiftKeyState.isLocked) {
             Log.d(logTag, "Release Shift key")
             keyboardController.releaseShiftKey()
         }
-    }
-
-    private companion object {
-        // the editing shortcuts we carry out through the text field's context menu
-        val CTRL_SHORTCUTS: Map<Int, Int> = mapOf(
-            KEYCODE_A to android.R.id.selectAll,
-            KEYCODE_Z to android.R.id.undo,
-            KEYCODE_X to android.R.id.cut,
-            KEYCODE_C to android.R.id.copy,
-            KEYCODE_V to android.R.id.paste,
-            KEYCODE_R to android.R.id.redo,
-        )
     }
 }

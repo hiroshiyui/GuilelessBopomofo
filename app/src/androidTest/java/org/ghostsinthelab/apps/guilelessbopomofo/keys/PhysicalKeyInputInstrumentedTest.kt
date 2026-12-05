@@ -161,24 +161,35 @@ class PhysicalKeyInputInstrumentedTest {
     }
 
     @Test
-    fun ctrlA_selectsAll_insteadOfTyping() {
-        onMain { input.onKeyDown(KeyEvent.KEYCODE_A, down(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON)) }
-        assertEquals(listOf(android.R.id.selectAll), field.contextMenuActions)
+    fun ctrlCutCopyPaste_areLeftToAndroid_downAndUp() {
+        for (keyCode in listOf(KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_V)) {
+            var down = true
+            var up = true
+            onMain {
+                down = input.onKeyDown(keyCode, down(keyCode, KeyEvent.META_CTRL_ON))
+                up = input.onKeyUp(keyCode, up(keyCode))
+            }
+            assertFalse(down)
+            assertFalse(up)
+        }
+        // the app answers them itself, a terminal with its own Ctrl-C say: nothing done for it
+        assertEquals(emptyList<Int>(), field.contextMenuActions)
+        assertEquals(emptyList<KeyEvent>(), field.sentKeyEvents)
         assertEquals("", ChewingBridge.chewing.bopomofoStringStatic())
     }
 
     @Test
-    fun aCtrlShortcutNotOurs_isLeftToAndroid_downAndUp() {
+    fun aCtrlShortcut_commitsThePreEditBufferFirst() {
         var down = true
-        var up = true
         onMain {
-            down = input.onKeyDown(KeyEvent.KEYCODE_F, down(KeyEvent.KEYCODE_F, KeyEvent.META_CTRL_ON))
-            up = input.onKeyUp(KeyEvent.KEYCODE_F, up(KeyEvent.KEYCODE_F))
+            // ㄨˇ: 五 or the like in the pre-edit buffer
+            input.onKeyDown(KeyEvent.KEYCODE_J, down(KeyEvent.KEYCODE_J))
+            input.onKeyDown(KeyEvent.KEYCODE_3, down(KeyEvent.KEYCODE_3))
+            down = input.onKeyDown(KeyEvent.KEYCODE_V, down(KeyEvent.KEYCODE_V, KeyEvent.META_CTRL_ON))
         }
         assertFalse(down)
-        assertFalse(up)
-        assertEquals(emptyList<Int>(), field.contextMenuActions)
-        assertEquals("", ChewingBridge.chewing.bopomofoStringStatic())
+        // in the text field ahead of the paste, rather than left behind to land after it
+        assertEquals(0, ChewingBridge.chewing.bufferLen())
     }
 
     @Test
