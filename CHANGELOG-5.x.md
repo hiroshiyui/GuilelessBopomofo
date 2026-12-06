@@ -1,5 +1,8 @@
 # Changelog — 5.x
 
+## 5.3.3
+- Upgraded libchewing to master `eb570c48`. The pre-edit buffer now holds up to 250 syllables before libchewing commits its start, instead of 39 (`MAX_PHONE_SEQ_LEN` 50 to 261); the app keeps libchewing's default `auto_commit_threshold`, so users get the longer buffer. libchewing no longer ships `profile.json.gz`, which the F-Droid scanner had to delete, and libchewing-data stays at 2026.12.2.
+
 ## 5.3.2
 - Fixed the release build on the F-Droid build server: a bare `rustup toolchain install` reads `rust-toolchain.toml` only from rustup 1.28 on, and the server's Debian trixie rustup 1.27.1 demanded a toolchain argument. `installSpecifiedRustToolchain` now reads the channel and targets from `rust-toolchain.toml` and passes them to rustup by name.
 
