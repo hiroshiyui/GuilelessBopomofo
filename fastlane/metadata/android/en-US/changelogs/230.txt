@@ -1,0 +1,5 @@
+Hi there! Guileless Bopomofo 5.3.2 is a quick fix for 5.3.1, which couldn't be built on F-Droid.
+
+* Everything 5.3.1 brought, now on F-Droid: hardware keyboard shortcuts in every app, no more leftover text in the next field, and a fresh dictionary.
+
+Thanks for your patience!

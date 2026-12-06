@@ -1,5 +1,8 @@
 # Changelog — 5.x
 
+## 5.3.2
+- Fixed the release build on the F-Droid build server: a bare `rustup toolchain install` reads `rust-toolchain.toml` only from rustup 1.28 on, and the server's Debian trixie rustup 1.27.1 demanded a toolchain argument. `installSpecifiedRustToolchain` now reads the channel and targets from `rust-toolchain.toml` and passes them to rustup by name.
+
 ## 5.3.1
 - Upgraded libchewing to master `6ab90509`, with libchewing-data 2026.12.2: faster decoding, and the user dictionary's `insert_with_pref()`.
 - Fixed a crash in the English suggestion strip right after a space: a learned next word that the bigram list also had was offered twice, and the `LazyRow` keyed by word threw. `EnglishPrediction.rank()` now drops repeats there too.
