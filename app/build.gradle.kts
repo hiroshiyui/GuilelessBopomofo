@@ -192,11 +192,26 @@ tasks.register<Copy>("copyChewingDataFiles") {
     into(chewingAssetsPath)
 }
 
-// Installs the Rust toolchain app/rust-toolchain.toml pins, with its Android targets; does
-// nothing when they are already there. Installing rustup itself is left to the developer.
+// The toolchain and targets app/rust-toolchain.toml pins. They are passed to rustup by name
+// because a bare `rustup toolchain install` reads the file only from rustup 1.28 on, and
+// Debian's rustup, which the F-Droid build server uses, is 1.27.
+val rustToolchainFile = file("rust-toolchain.toml")
+val rustToolchainChannel: String =
+    Regex("""(?m)^\s*channel\s*=\s*"([^"]+)"""").find(rustToolchainFile.readText())?.groupValues?.get(1)
+        ?: throw GradleException("No channel found in $rustToolchainFile")
+val rustToolchainTargets: List<String> =
+    Regex("""(?ms)^\s*targets\s*=\s*\[(.*?)]""").find(rustToolchainFile.readText())?.groupValues?.get(1)
+        ?.let { list -> Regex(""""([^"]+)"""").findAll(list).map { it.groupValues[1] }.toList() }
+        .orEmpty()
+
+// Installs the pinned Rust toolchain with its Android targets; does nothing when they are
+// already there. Installing rustup itself is left to the developer.
 tasks.register<Exec>("installSpecifiedRustToolchain") {
     workingDir(projectDir)
-    commandLine("rustup", "toolchain", "install", "--no-self-update")
+    commandLine(
+        listOf("rustup", "toolchain", "install", "--no-self-update", rustToolchainChannel) +
+            rustToolchainTargets.flatMap { listOf("--target", it) }
+    )
     doFirst {
         if (!rustupAvailable) {
             throw GradleException(
