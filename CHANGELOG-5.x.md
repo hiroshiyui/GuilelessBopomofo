@@ -1,5 +1,11 @@
 # Changelog — 5.x
 
+## 5.3.4
+- Fixed the cursor landing past an emoji touched in the pre-edit buffer (GitHub issue #11). libchewing counts its buffer and cursor in grapheme clusters, but the input view mapped touches by code points, so an emoji of several scalars (👍🏽, 🇹🇼, 👨‍👩‍👧, ❤️, 1️⃣) sent the cursor past it; and `getOffsetForPosition()` rounded a touch to the nearest boundary, so the right half of a character selected the next one. The input view now counts grapheme clusters with `BreakIterator` and hit-tests a touch against each character's edges; the cursor's accessibility description counts the same way.
+- Known limitation: grapheme clusters are now handled end to end, but the symbol table shipped by libchewing-data (`symbols.dat`) still lists only single-code-point emoji, so multi-scalar emoji are not offered in the symbol menu yet.
+- Upgraded libchewing to master `cb582fe2`, with libchewing-data 2026.12.10. A user's correction among same-sound variants (他她它牠祂, 的得地) now suppresses the others, and conversion rules no longer override a user correction. The default user data directory moved on Windows only; the C API is unchanged.
+- Added tests for emoji in the pre-edit buffer: a Compose test that touches each emoji as drawn, an instrumented test against libchewing with a symbol table of multi-scalar emoji, and unit tests of the grapheme-cluster hit-testing.
+
 ## 5.3.3
 - Upgraded libchewing to master `eb570c48`. The pre-edit buffer now holds up to 250 syllables before libchewing commits its start, instead of 39 (`MAX_PHONE_SEQ_LEN` 50 to 261); the app keeps libchewing's default `auto_commit_threshold`, so users get the longer buffer. libchewing no longer ships `profile.json.gz`, which the F-Droid scanner had to delete, and libchewing-data stays at 2026.12.2.
 

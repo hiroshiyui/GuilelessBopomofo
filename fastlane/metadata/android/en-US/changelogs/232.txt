@@ -1,0 +1,8 @@
+Hi! Guileless Bopomofo 5.3.4 gets along better with emoji.
+
+* Touching an emoji you're composing puts the cursor right on it, even multi-part ones like 👍🏽 or 🇹🇼.
+* I'm ready for multi-part emoji, but my symbol menu still lists only single ones; more will come with future symbol tables.
+* I remember your 他/她/它 and 的/得/地 corrections better.
+* Updated the libchewing engine and dictionary.
+
+Thanks for using it!
