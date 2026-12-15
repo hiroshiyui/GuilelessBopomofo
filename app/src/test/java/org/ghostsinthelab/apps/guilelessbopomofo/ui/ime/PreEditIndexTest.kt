@@ -22,18 +22,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The pre-edit buffer's cursor counts characters, its text UTF-16 units. */
+/**
+ * The pre-edit buffer's cursor counts characters as libchewing does, in grapheme clusters;
+ * its text counts UTF-16 units (GitHub issue #11).
+ */
 class PreEditIndexTest {
     // 𠮷 is outside the BMP: one character, two UTF-16 units.
     private val text = "𠮷好"
 
-    @Test
-    fun utf16Offset_mapsToTheCharacterItFallsAt() {
-        assertEquals(0, text.characterIndexOf(0))
-        assertEquals(1, text.characterIndexOf(2))
-        assertEquals(2, text.characterIndexOf(3))
-        assertEquals("past the end clamps", 2, text.characterIndexOf(99))
-    }
+    // 👨‍👩‍👧 is three emoji joined by ZWJs: one character, eight UTF-16 units.
+    private val mixed = "測${FAMILY}試"
+
+    // Lays each UTF-16 unit out 10 px wide, left to right, so a long emoji is drawn wide.
+    private val ltr: (Int) -> Float = { it * UNIT_WIDTH }
 
     @Test
     fun character_mapsToAllOfItsUtf16Units() {
@@ -46,6 +47,58 @@ class PreEditIndexTest {
     @Test
     fun bmpText_isOneUnitPerCharacter() {
         assertEquals(1..1, "你好".utf16RangeOfCharacter(1))
-        assertEquals(1, "你好".characterIndexOf(1))
+        assertEquals(2, "你好".characterCount())
+    }
+
+    @Test
+    fun anEmojiOfManyScalars_isOneCharacter() {
+        for (emoji in EMOJI) {
+            assertEquals(emoji, 1, emoji.characterCount())
+            assertEquals(emoji, 3, "測${emoji}試".characterCount())
+            assertEquals(emoji, 1 until 1 + emoji.length, "測${emoji}試".utf16RangeOfCharacter(1))
+            assertEquals(emoji, 1 + emoji.length..1 + emoji.length, "測${emoji}試".utf16RangeOfCharacter(2))
+        }
+    }
+
+    @Test
+    fun aTouchAnywhereOnAnEmoji_landsOnIt() {
+        val emojiEnd = 1 + FAMILY.length
+        for (x in listOf(UNIT_WIDTH, emojiEnd * UNIT_WIDTH / 2, emojiEnd * UNIT_WIDTH - 1)) {
+            assertEquals("x = $x", 1, mixed.characterIndexAt(x, ltr))
+        }
+    }
+
+    // A touch near a character's right edge is on that character, not the next one.
+    @Test
+    fun aTouchOnTheRightHalfOfACharacter_staysOnIt() {
+        assertEquals(0, mixed.characterIndexAt(UNIT_WIDTH * 0.9f, ltr))
+        assertEquals(2, mixed.characterIndexAt((mixed.length - 0.1f) * UNIT_WIDTH, ltr))
+    }
+
+    @Test
+    fun aTouchOutsideTheText_landsAtTheNearerEnd() {
+        assertEquals(0, mixed.characterIndexAt(-5f, ltr))
+        assertEquals("past the end", 3, mixed.characterIndexAt(mixed.length * UNIT_WIDTH + 5f, ltr))
+        assertEquals(0, "".characterIndexAt(5f, ltr))
+    }
+
+    @Test
+    fun rightToLeftText_isHitTestedByItsEdges() {
+        val rtl: (Int) -> Float = { (mixed.length - it) * UNIT_WIDTH }
+        assertEquals(2, mixed.characterIndexAt(UNIT_WIDTH / 2, rtl))
+        assertEquals(1, mixed.characterIndexAt(mixed.length * UNIT_WIDTH / 2, rtl))
+    }
+
+    private companion object {
+        const val UNIT_WIDTH = 10f
+        const val FAMILY = "👨‍👩‍👧" // 👨‍👩‍👧
+        val EMOJI = listOf(
+            "😀", // 😀
+            "👍🏽", // 👍🏽
+            "🇹🇼", // 🇹🇼
+            FAMILY,
+            "❤️", // ❤️
+            "1️⃣", // 1️⃣
+        )
     }
 }

@@ -60,7 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -102,6 +101,8 @@ import org.ghostsinthelab.apps.guilelessbopomofo.ui.theme.LocalGuilelessThemeExt
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.theme.cappedAtFontScale
 import org.ghostsinthelab.apps.guilelessbopomofo.utils.Haptics
 import org.ghostsinthelab.apps.guilelessbopomofo.utils.Vibratable
+import java.text.BreakIterator
+import kotlin.math.abs
 
 /**
  * Resource id the input view answers to, for UI Automator, as the root of the old
@@ -223,8 +224,9 @@ private val BufferTextStyle = TextStyle(
  * The converted text, the character under the cursor underlined. Touching a character moves
  * the cursor there and offers the candidates for it.
  */
+@VisibleForTesting
 @Composable
-private fun PreEditBufferText(uiState: ImeUiState) {
+internal fun PreEditBufferText(uiState: ImeUiState) {
     val host = LocalImeHost.current
     val context = host.context
     val layoutDirection = LocalLayoutDirection.current
@@ -256,7 +258,7 @@ private fun PreEditBufferText(uiState: ImeUiState) {
     // The underline, for whom cannot see it.
     val cursorRange = text.utf16RangeOfCharacter(cursorIndex)
     val cursorPosition = cursorRange?.let {
-        stringResource(R.string.pre_edit_cursor_on, text.substring(it), cursorIndex + 1, text.codePointCount(0, text.length))
+        stringResource(R.string.pre_edit_cursor_on, text.substring(it), cursorIndex + 1, text.characterCount())
     } ?: stringResource(R.string.pre_edit_cursor_at_end)
 
     Text(
@@ -272,8 +274,10 @@ private fun PreEditBufferText(uiState: ImeUiState) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val startPadding = currentPadding.calculateLeftPadding(layoutDirection).toPx()
-                    val utf16Offset = textLayout?.getOffsetForPosition(down.position - Offset(startPadding, 0f)) ?: 0
-                    val offset = uiState.preEditText.characterIndexOf(utf16Offset)
+                    val x = down.position.x - startPadding
+                    val offset = textLayout?.let { layout ->
+                        uiState.preEditText.characterIndexAt(x) { layout.getHorizontalPosition(it, usePrimaryDirection = true) }
+                    } ?: 0
                     Haptics.performVibration(context, Vibratable.VibrationStrength.LIGHT)
                     if (waitForUpOrCancellation() != null) {
                         host.dispatch(ImeAction.PreEditBufferTouched(offset))
@@ -293,17 +297,37 @@ private fun PreEditBufferText(uiState: ImeUiState) {
     )
 }
 
-// libchewing counts the buffer in characters (code points), Compose text in UTF-16 units, and
-// a character outside the BMP, such as an Ext-B Han character or an emoji, takes two of them.
+// libchewing counts the buffer in grapheme clusters, the characters a reader sees, and Compose
+// text in UTF-16 units. An Ext-B Han character takes two units, and an emoji may take many: 👍🏽
+// four, 👨‍👩‍👧 eight. Both sides follow Unicode's extended grapheme clusters (UAX #29).
 
-/** The character a UTF-16 [utf16Offset] into this string falls at. */
-internal fun String.characterIndexOf(utf16Offset: Int): Int = codePointCount(0, utf16Offset.coerceIn(0, length))
+/** Where each character of this string starts, in UTF-16 units, followed by its length. */
+private fun String.characterBoundaries(): IntArray {
+    val breaks = BreakIterator.getCharacterInstance().also { it.setText(this) }
+    return generateSequence(breaks.first()) { breaks.next().takeIf { it != BreakIterator.DONE } }.toList().toIntArray()
+}
+
+/** How many characters (grapheme clusters) this string has. */
+internal fun String.characterCount(): Int = characterBoundaries().size - 1
+
+/**
+ * The character drawn at [x], which [edgeAt] tells the horizontal position of any UTF-16
+ * offset for; the character count if [x] lies past the end, 0 if before the start.
+ */
+internal fun String.characterIndexAt(x: Float, edgeAt: (utf16Offset: Int) -> Float): Int {
+    val edges = characterBoundaries().map(edgeAt)
+    val count = edges.size - 1
+    val touched = (0 until count).firstOrNull { i ->
+        x >= minOf(edges[i], edges[i + 1]) && x < maxOf(edges[i], edges[i + 1])
+    }
+    return touched ?: if (abs(x - edges.last()) < abs(x - edges.first())) count else 0
+}
 
 /** The UTF-16 units of this string's [characterIndex]-th character, or null if there is none. */
 internal fun String.utf16RangeOfCharacter(characterIndex: Int): IntRange? {
-    if (characterIndex !in 0 until codePointCount(0, length)) return null
-    val start = offsetByCodePoints(0, characterIndex)
-    return start until offsetByCodePoints(start, 1)
+    val boundaries = characterBoundaries()
+    if (characterIndex !in 0 until boundaries.size - 1) return null
+    return boundaries[characterIndex] until boundaries[characterIndex + 1]
 }
 
 /** English words to pick from, most likely first; swipe it for the less likely ones. */
