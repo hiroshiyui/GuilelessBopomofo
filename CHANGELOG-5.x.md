@@ -1,5 +1,8 @@
 # Changelog — 5.x
 
+## 5.3.5
+- Upgraded libchewing to master `e90df2f9`. The decoder's correction bonus and manual-selection boost now scale with the input length of the word, so a user's correction or pick of a multi-syllable word wins out more reliably. The C API and libchewing-data (2026.12.10) are unchanged.
+
 ## 5.3.4
 - Fixed the cursor landing past an emoji touched in the pre-edit buffer (GitHub issue #11). libchewing counts its buffer and cursor in grapheme clusters, but the input view mapped touches by code points, so an emoji of several scalars (👍🏽, 🇹🇼, 👨‍👩‍👧, ❤️, 1️⃣) sent the cursor past it; and `getOffsetForPosition()` rounded a touch to the nearest boundary, so the right half of a character selected the next one. The input view now counts grapheme clusters with `BreakIterator` and hit-tests a touch against each character's edges; the cursor's accessibility description counts the same way.
 - Known limitation: grapheme clusters are now handled end to end, but the symbol table shipped by libchewing-data (`symbols.dat`) still lists only single-code-point emoji, so multi-scalar emoji are not offered in the symbol menu yet.

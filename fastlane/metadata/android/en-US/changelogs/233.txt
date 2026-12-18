@@ -1,0 +1,6 @@
+Hi! Guileless Bopomofo 5.3.5 remembers your choices better.
+
+* When you correct a word or pick one from the candidates, longer words now win out more reliably the next time you type them.
+* Updated the libchewing engine.
+
+Thanks for using it!
