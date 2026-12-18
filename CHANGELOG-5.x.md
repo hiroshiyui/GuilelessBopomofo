@@ -1,5 +1,8 @@
 # Changelog — 5.x
 
+## 5.3.6
+- Changed a hardware Esc on the main keyboard to go to libchewing before it hides the input view, so one Esc too many no longer puts the keyboard away with typing still in it. Esc still steps out of the candidates or the symbols first; while anything is being typed it calls `handleEsc()` with libchewing's default options, which clears a half-typed Bopomofo syllable and keeps the pre-edit buffer; with nothing typed it hides the input view. `ImeAction.StepBack` replaced `RequestHideIme`, which only Esc used.
+
 ## 5.3.5
 - Upgraded libchewing to master `e90df2f9`. The decoder's correction bonus and manual-selection boost now scale with the input length of the word, so a user's correction or pick of a multi-syllable word wins out more reliably. The C API and libchewing-data (2026.12.10) are unchanged.
 

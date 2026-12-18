@@ -1,0 +1,6 @@
+Hi! Guileless Bopomofo 5.3.6 is gentler with the Esc key on a physical keyboard.
+
+* While you're typing, Esc no longer hides me: it clears the Bopomofo you haven't finished spelling and keeps the text you've already typed.
+* With nothing typed, Esc puts me away as before.
+
+Thanks for using it!
