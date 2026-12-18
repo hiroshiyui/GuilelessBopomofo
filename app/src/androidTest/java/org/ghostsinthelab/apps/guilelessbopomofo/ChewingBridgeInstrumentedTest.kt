@@ -736,7 +736,7 @@ class ChewingBridgeInstrumentedTest {
         ChewingBridge.chewing.setPhraseChoiceRearward(0)
         ChewingBridge.chewing.handleDefault('`')
         ChewingBridge.chewing.candOpen()
-        assertEquals(22, ChewingBridge.chewing.candTotalChoice())
+        assertEquals(24, ChewingBridge.chewing.candTotalChoice())
         // libchewing 0.13.1's data lists the midline ellipsis U+22EF first, not U+2026
         assertEquals("⋯", ChewingBridge.chewing.candStringByIndexStatic(0))
         assertEquals("※", ChewingBridge.chewing.candStringByIndexStatic(1))
@@ -788,6 +788,55 @@ class ChewingBridgeInstrumentedTest {
         ChewingBridge.chewing.handleDefault('3')
         ChewingBridge.chewing.commitPreeditBuf()
         assertEquals("飽", ChewingBridge.chewing.commitString())
+    }
+
+    private fun codePoints(vararg cps: Int) = String(cps, 0, cps.size)
+
+    private fun openSymbolCategory(index: Int, name: String): List<String> {
+        ChewingBridge.chewing.handleDefault('`')
+        ChewingBridge.chewing.candOpen()
+        assertEquals(name, ChewingBridge.chewing.candStringByIndexStatic(index))
+        ChewingBridge.chewing.candChooseByIndex(index)
+        return (0 until ChewingBridge.chewing.candTotalChoice()).map {
+            ChewingBridge.chewing.candStringByIndexStatic(it)
+        }
+    }
+
+    private fun commitSymbol(candidates: List<String>, symbol: String) {
+        val index = candidates.indexOf(symbol)
+        assertTrue("$symbol shall be a candidate", index >= 0)
+        ChewingBridge.chewing.candChooseByIndex(index)
+        ChewingBridge.chewing.commitPreeditBuf()
+        assertEquals(symbol, ChewingBridge.chewing.commitString())
+    }
+
+    @Test
+    fun emojisInSymbolMenu() {
+        ChewingBridge.chewing.setChiEngMode(ChiEngMode.CHINESE.mode)
+        ChewingBridge.chewing.setMaxChiSymbolLen(16)
+        ChewingBridge.chewing.setCandPerPage(10)
+
+        // Emoji 18.0 and an emoji with the presentation selector U+FE0F
+        val faces = openSymbolCategory(13, "表情與情緒")
+        assertEquals(164, faces.size)
+        commitSymbol(faces, codePoints(0x1FAEB))
+        commitSymbol(openSymbolCategory(13, "表情與情緒"), codePoints(0x2764, 0xFE0F))
+
+        val travel = openSymbolCategory(17, "旅遊與地點")
+        assertEquals(141, travel.size)
+        commitSymbol(travel, codePoints(0x1F6D9))
+        commitSymbol(openSymbolCategory(17, "旅遊與地點"), codePoints(0x2708, 0xFE0F))
+
+        // Every flag, however many code points, is one candidate
+        val flags = openSymbolCategory(23, "旗幟")
+        assertEquals(270, flags.size)
+        val rainbow = codePoints(0x1F3F3, 0xFE0F, 0x200D, 0x1F308)
+        val taiwan = codePoints(0x1F1F9, 0x1F1FC)
+        val wales = codePoints(0x1F3F4, 0xE0067, 0xE0062, 0xE0077, 0xE006C, 0xE0073, 0xE007F)
+        assertEquals(wales, flags.last())
+        commitSymbol(flags, rainbow)
+        commitSymbol(openSymbolCategory(23, "旗幟"), taiwan)
+        commitSymbol(openSymbolCategory(23, "旗幟"), wales)
     }
 
     @Test
