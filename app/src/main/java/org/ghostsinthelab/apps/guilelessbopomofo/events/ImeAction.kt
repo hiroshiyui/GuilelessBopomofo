@@ -54,10 +54,11 @@ sealed interface ImeAction {
     data class PreEditBufferTouched(val offset: Int) : ImeAction
     /** An on-screen character key went down; [keyCodeString] names the [android.view.KeyEvent] key code. */
     data class PrintingKeyDown(val keyCodeString: String) : ImeAction
-    /** Put the keyboard away, if the current panel allows it. */
-    data object RequestHideIme : ImeAction {
-        override val needsLibchewing: Boolean get() = false
-    }
+    /**
+     * Esc: step back out of the candidates or the symbols, or else, while anything is being
+     * typed, let libchewing answer Esc, or else, with nothing typed, put the keyboard away.
+     */
+    data object StepBack : ImeAction
     /** Show the system's list of keyboards to switch to. */
     data object ShowInputMethodPicker : ImeAction {
         override val needsLibchewing: Boolean get() = false

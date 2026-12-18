@@ -345,14 +345,13 @@ class PhysicalKeyHandlerInstrumentedTest {
     // ========== Escape tests ==========
 
     @Test
-    fun escape_onKeyDown_postsRequestHideIme() {
+    fun escape_onKeyDown_postsStepBack() {
         val escape = Escape()
         val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)
         val result = escape.onKeyDown(host, KeyEvent.KEYCODE_ESCAPE, event)
 
         assertTrue(result)
-        assertEquals(1, host.received<ImeAction.RequestHideIme>().size)
-        assertEquals(1, host.received<ImeAction.ExitKeyboardSubLayouts>().size)
+        assertEquals(1, host.received<ImeAction.StepBack>().size)
         assertEquals(1, host.received<ImeAction.UpdateCursorPosition>().size)
     }
 

@@ -22,15 +22,17 @@ import android.view.KeyEvent
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 
-/** Escape: steps out of the candidates or the symbols, and puts the keyboard away from the main one. */
+/**
+ * Escape: steps out of the candidates or the symbols; on the main keyboard libchewing answers
+ * it while anything is being typed, and with nothing typed it puts the keyboard away.
+ */
 class Escape : PhysicalKeyHandler {
     override fun onKeyDown(
         host: ImeHost,
         keyCode: Int,
         event: KeyEvent?,
     ): Boolean {
-        host.dispatch(ImeAction.RequestHideIme)
-        host.dispatch(ImeAction.ExitKeyboardSubLayouts)
+        host.dispatch(ImeAction.StepBack)
         host.dispatch(ImeAction.UpdateCursorPosition)
         return true
     }

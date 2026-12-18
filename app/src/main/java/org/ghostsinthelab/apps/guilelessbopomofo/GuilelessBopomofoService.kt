@@ -203,7 +203,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         is ImeAction.UpdateCursorPositionToBegin -> onUpdateCursorPositionToBegin()
         is ImeAction.UpdateCursorPositionToEnd -> onUpdateCursorPositionToEnd()
         is ImeAction.SwitchToLayout -> onSwitchToLayout(action)
-        is ImeAction.RequestHideIme -> onRequestHideIme()
+        is ImeAction.StepBack -> onStepBack()
         is ImeAction.ExitKeyboardSubLayouts -> onExitKeyboardSubLayouts()
         is ImeAction.CommitTextInChewingCommitBuffer -> onCommitTextInChewingCommitBuffer(action)
         is ImeAction.SwitchToNextInputMethod -> onSwitchToNextInputMethod()
@@ -490,8 +490,18 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         keyboardController.switchToLayout(action.layout)
     }
 
-    private fun onRequestHideIme() {
-        if (keyboardController.isDismissible) requestHideSelf(0)
+    // While anything is being typed, Esc is libchewing's, which by default clears the Bopomofo
+    // being spelled and leaves the pre-edit buffer as it is; only with nothing typed does it
+    // put the keyboard away, so one Esc too many never hides typing still in progress.
+    private fun onStepBack() {
+        when {
+            !keyboardController.isDismissible -> keyboardController.exitSubLayout()
+            ChewingUtil.anyBufferIsNotEmpty() -> {
+                ChewingBridge.chewing.handleEsc()
+                dispatch(ImeAction.UpdateBufferViews)
+            }
+            else -> requestHideSelf(0)
+        }
     }
 
     private fun onExitKeyboardSubLayouts() {

@@ -112,8 +112,8 @@ class ImeActionTest {
     }
 
     @Test
-    fun requestHideIme_canBeInstantiated() {
-        val event = ImeAction.RequestHideIme
+    fun stepBack_canBeInstantiated() {
+        val event = ImeAction.StepBack
         assertNotNull(event)
     }
 
