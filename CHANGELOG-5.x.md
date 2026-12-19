@@ -1,5 +1,9 @@
 # Changelog — 5.x
 
+## 5.3.7
+- Upgraded libchewing to master `c130b320`, with libchewing-data 2026.12.19. `symbols.dat` now carries the full emoji sets up to Emoji 18.0, emoji with the presentation selector U+FE0F (❤️, ✈️), and the new 旅遊與地點 and 旗幟 categories with multi-code-point flags (🏳️‍🌈, 🇹🇼, tag sequences). This lifts the 5.3.4 limitation that the symbol menu offered only single-code-point emoji. libchewing also adds the option `chewing.auto_commit_symbols`, on by default, so the app keeps its behavior unchanged; a character typed while composing that maps to no symbol is now inserted into the pre-edit buffer instead of being ignored; and the decoder closes each path with an end-of-sentence marker.
+- Added an instrumented test that selects and commits emoji through the symbol menu, from single code points to ZWJ, regional-indicator and tag-sequence flags, and checks the candidate counts of the emoji categories so that each flag counts as one grapheme cluster.
+
 ## 5.3.6
 - Changed a hardware Esc on the main keyboard to go to libchewing before it hides the input view, so one Esc too many no longer puts the keyboard away with typing still in it. Esc still steps out of the candidates or the symbols first; while anything is being typed it calls `handleEsc()` with libchewing's default options, which clears a half-typed Bopomofo syllable and keeps the pre-edit buffer; with nothing typed it hides the input view. `ImeAction.StepBack` replaced `RequestHideIme`, which only Esc used.
 

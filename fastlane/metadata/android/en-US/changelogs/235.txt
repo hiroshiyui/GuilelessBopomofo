@@ -1,0 +1,7 @@
+Hi! Guileless Bopomofo 5.3.7 brings a lot more emoji to the symbol menu.
+
+* The full emoji sets up to Emoji 18.0, including symbols shown in emoji style, like ❤️ and ✈️.
+* Two new categories: 旅遊與地點 (travel and places) and 旗幟 (flags), with country flags like 🇹🇼 and 🏳️‍🌈.
+* Updated the libchewing engine.
+
+Thanks for using it!
