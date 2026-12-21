@@ -424,6 +424,8 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         physicalKeyboard.isPresent = false
+        // nor does the on-screen Shift carry over into the next text field
+        keyboardController.releaseShiftKey()
         physicalKeyInput.onInputViewFinished()
         // restore the soft-keyboard conversion engine for the next session
         if (isChewingConnected) {

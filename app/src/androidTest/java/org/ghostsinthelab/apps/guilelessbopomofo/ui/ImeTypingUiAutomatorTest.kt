@@ -67,6 +67,8 @@ class ImeTypingUiAutomatorTest {
 
     @After
     fun tearDown() {
+        // the mode outlives the text field: the next test expects to start in Bopomofo
+        driver.onMainThread { ChewingBridge.chewing.setChiEngMode(ChiEngMode.CHINESE.mode) }
         driver.closeTestField()
         driver.restoreInputMethod()
     }
@@ -85,6 +87,17 @@ class ImeTypingUiAutomatorTest {
         driver.tapFunction(dachen, FunctionKey.BACKSPACE)
         assertTrue("the buffer should be empty again", driver.keyboardNoLongerShows("ㄨ"))
         assertEquals("", driver.fieldText())
+    }
+
+    @Test
+    fun shift_isLetGoOf_whenTheKeyboardIsHidden() {
+        driver.tapFunction(dachen, FunctionKey.MODE_SWITCH_TO_ENGLISH)
+        driver.tapFunction(SoftKeyboard.QWERTY, FunctionKey.SHIFT)
+        device.pressBack()
+        assertTrue("Back should hide the keyboard", driver.keyboardGone())
+        driver.tapField(TEXT_FIELD)
+        driver.tapCharacter(SoftKeyboard.QWERTY, "A")
+        driver.waitForFieldText("a")
     }
 
     @Test
