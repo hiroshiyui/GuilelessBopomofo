@@ -55,8 +55,6 @@ class PhysicalKeyInput(
     interface Editor {
         val isInputViewShown: Boolean
         val inputConnection: InputConnection?
-        /** Puts the input view away, as Back does. */
-        fun hideKeyboard()
 
         /** A key was pressed on a physical keyboard nobody knew was there. */
         fun physicalKeyboardDetected()
@@ -114,12 +112,9 @@ class PhysicalKeyInput(
     private fun takesKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (!editor.isInputViewShown) return false
 
-        // have to make Back key work as is at very first, or some back operations will be blocked
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            Log.d(logTag, "Back key pressed")
-            editor.hideKeyboard()
-            return false
-        }
+        // Back is Android's to handle, and it hides the keyboard. Hidden from here first, there
+        // is nothing left for Back to hide on Android 16, and it leaves the app as well.
+        if (keyCode == KeyEvent.KEYCODE_BACK) return false
 
         // without libchewing every key types straight into the text field, as Android has it
         if (!host.isChewingConnected) return false

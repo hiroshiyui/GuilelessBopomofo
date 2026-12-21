@@ -52,11 +52,9 @@ class PhysicalKeyInputInstrumentedTest {
     private class FakeEditor(private val textField: RecordingInputConnection) : PhysicalKeyInput.Editor {
         override var isInputViewShown = true
         override val inputConnection: InputConnection get() = textField.connection
-        var hidden = false
         var keyboardDetected = false
         var pickerShown = false
         val sentToField = mutableListOf<KeyEvent>()
-        override fun hideKeyboard() { hidden = true }
         override fun physicalKeyboardDetected() { keyboardDetected = true }
         override fun showInputMethodPicker() { pickerShown = true }
         override fun sendKeyEventToField(event: KeyEvent) { sentToField += event }
@@ -120,11 +118,10 @@ class PhysicalKeyInputInstrumentedTest {
     }
 
     @Test
-    fun back_hidesTheKeyboard_andIsLeftToAndroid() {
+    fun back_isLeftToAndroid() {
         var handled = true
         onMain { handled = input.onKeyDown(KeyEvent.KEYCODE_BACK, down(KeyEvent.KEYCODE_BACK)) }
         assertFalse(handled)
-        assertTrue(editor.hidden)
     }
 
     @Test

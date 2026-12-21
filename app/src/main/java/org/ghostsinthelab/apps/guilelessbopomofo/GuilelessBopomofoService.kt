@@ -102,7 +102,6 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         override val inputConnection: InputConnection? get() = currentInputConnection
         override val currentLayout: Layout get() = keyboardController.currentLayout
 
-        override fun hideKeyboard() = requestHideSelf(0)
         override fun physicalKeyboardDetected() = chewingSettings.applyConversionEngine()
         override fun showInputMethodPicker() {
             (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
@@ -373,8 +372,8 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     // What was typed for a field that is no longer typed in goes, unseen and unlearned.
     private fun discardTyping() {
         if (!isChewingConnected) return
-        ChewingUtil.discardPendingSyllable()
         ChewingBridge.chewing.candClose()
+        ChewingUtil.discardPendingSyllable()
         ChewingBridge.chewing.cleanPreeditBuf()
         dispatch(ImeAction.UpdateBufferViews)
     }
@@ -424,9 +423,9 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         physicalKeyboard.isPresent = false
+        physicalKeyInput.onInputViewFinished()
         // nor does the on-screen Shift carry over into the next text field
         keyboardController.releaseShiftKey()
-        physicalKeyInput.onInputViewFinished()
         // restore the soft-keyboard conversion engine for the next session
         if (isChewingConnected) {
             chewingSettings.applyConversionEngine()
