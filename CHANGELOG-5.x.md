@@ -1,5 +1,14 @@
 # Changelog — 5.x
 
+## 5.3.8
+- Fixed the hidden keyboard taking the Back gesture on early Android 13 builds, in every app. There the framework registers the input method window's back callback at the default priority and never removes it once the keyboard hides. `android:enableOnBackInvokedCallback` is now off on API 33 only, through a resource. Affected since 3.7.3.
+- Fixed the Back key closing the app along with the keyboard on Android 16. The keyboard was hidden before Back was passed on, so Android found nothing left to hide and gave the same press to the app. Hiding on Back is now left to `InputMethodService`; the Back gesture was not affected.
+- Fixed touching characters in a pre-edit buffer that wraps: those at the right edge and on later lines could not be selected. A touch is now matched to its line first, then to a character in that line. Affected since 5.3.4.
+- Fixed touching the pre-edit buffer while a syllable is half typed. libchewing takes no cursor key in that state, so the touched character was underlined but the candidates belonged to another one. The unfinished syllable is now discarded first, and likewise before the symbol picker opens, which offered the wrong candidates.
+- Fixed the on-screen Shift staying pressed or locked after the keyboard hides, into the next text field or app.
+- Fixed Han characters outside the BMP counting as two: the user phrase manager found no readings for phrases containing them, and listed a single one as a phrase.
+- Added tests for each of these except the Android 16 Back key, whose existing UI tests now pass there.
+
 ## 5.3.7
 - Upgraded libchewing to master `c130b320`, with libchewing-data 2026.12.19. `symbols.dat` now carries the full emoji sets up to Emoji 18.0, emoji with the presentation selector U+FE0F (❤️, ✈️), and the new 旅遊與地點 and 旗幟 categories with multi-code-point flags (🏳️‍🌈, 🇹🇼, tag sequences). This lifts the 5.3.4 limitation that the symbol menu offered only single-code-point emoji. libchewing also adds the option `chewing.auto_commit_symbols`, on by default, so the app keeps its behavior unchanged; a character typed while composing that maps to no symbol is now inserted into the pre-edit buffer instead of being ignored; and the decoder closes each path with an end-of-sentence marker.
 - Added an instrumented test that selects and commits emoji through the symbol menu, from single code points to ZWJ, regional-indicator and tag-sequence flags, and checks the candidate counts of the emoji categories so that each flag counts as one grapheme cluster.

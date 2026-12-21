@@ -1,0 +1,9 @@
+Hi! Guileless Bopomofo 5.3.8 fixes going back and choosing characters.
+
+* On some Android 13 phones, going back works again after I'm hidden.
+* On Android 16, the Back key hides only me, not the app you're typing in.
+* You can touch any character you're composing, even on the second line or with a syllable half typed.
+* Shift no longer stays on after I'm hidden.
+* I can find readings for more rare characters.
+
+Thanks for using it!
