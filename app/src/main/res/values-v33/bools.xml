@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- In early builds of Android 13, opting in makes Dialog, which the keyboard's window is,
+         register a Back callback of normal priority that outlives the keyboard being hidden. It
+         then takes every Back gesture from the app being typed in. Later builds register it as a
+         system callback, below the app's own, but a resource cannot tell the two apart.
+         Predictive back is only a developer option there, so nothing is lost. -->
+    <bool name="on_back_invoked_callback_enabled">false</bool>
+</resources>

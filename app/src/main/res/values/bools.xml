@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Whether the app opts in to OnBackInvokedCallback; Android 13 (values-v33) must not. -->
+    <bool name="on_back_invoked_callback_enabled">true</bool>
+</resources>
