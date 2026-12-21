@@ -27,9 +27,10 @@ import android.util.Log
  */
 object BopomofoLookup {
     private const val logTag = "BopomofoLookup"
-    // Loaded off the main thread, read on it.
+    // By code point: a character outside the BMP takes two Chars. Loaded off the main thread,
+    // read on it.
     @Volatile
-    private var charToBopomofoMap: Map<Char, List<String>>? = null
+    private var charToBopomofoMap: Map<Int, List<String>>? = null
 
     /** Loads the dictionary once; safe to call again, and meant for a background thread. */
     fun init(context: Context) {
@@ -39,10 +40,10 @@ object BopomofoLookup {
     }
 
     /**
-     * Returns all possible bopomofo readings for a single character.
+     * Returns all possible bopomofo readings for a single character, given as a code point.
      */
-    fun lookup(char: Char): List<String> {
-        return charToBopomofoMap?.get(char) ?: emptyList()
+    fun lookup(codePoint: Int): List<String> {
+        return charToBopomofoMap?.get(codePoint) ?: emptyList()
     }
 
     /**
@@ -55,13 +56,23 @@ object BopomofoLookup {
     fun generateCombinations(phrase: String, maxCombinations: Int = 100): List<String> {
         if (phrase.isEmpty()) return emptyList()
 
-        val readingsPerChar = phrase.map { char ->
-            val readings = lookup(char)
+        val readingsPerChar = phrase.codePointList().map { codePoint ->
+            val readings = lookup(codePoint)
             if (readings.isEmpty()) return emptyList()
             readings
         }
 
         return cartesianProduct(readingsPerChar, maxCombinations)
+    }
+
+    // String.codePoints() is only there from API 24 on.
+    private fun String.codePointList(): List<Int> = buildList {
+        var index = 0
+        while (index < length) {
+            val codePoint = codePointAt(index)
+            add(codePoint)
+            index += Character.charCount(codePoint)
+        }
     }
 
     /**
@@ -77,20 +88,19 @@ object BopomofoLookup {
                 .toList()
         }
 
-    private fun loadWordCsv(context: Context): Map<Char, List<String>> {
-        val map = mutableMapOf<Char, MutableList<String>>()
+    private fun loadWordCsv(context: Context): Map<Int, List<String>> {
+        val map = mutableMapOf<Int, MutableList<String>>()
         try {
             context.assets.open("word.csv").bufferedReader().useLines { lines ->
                 lines.forEach { line ->
                     if (line.startsWith("#") || line.isBlank()) return@forEach
                     val parts = line.split(",")
                     if (parts.size >= 3) {
-                        val charStr = parts[0]
+                        val character = parts[0].codePointList().singleOrNull()
                         val bopomofo = parts[2]
                         // Only index single CJK characters, skip bopomofo symbols
-                        if (charStr.length == 1 && bopomofo.isNotEmpty()) {
-                            val char = charStr[0]
-                            val list = map.getOrPut(char) { mutableListOf() }
+                        if (character != null && bopomofo.isNotEmpty()) {
+                            val list = map.getOrPut(character) { mutableListOf() }
                             if (!list.contains(bopomofo)) {
                                 list.add(bopomofo)
                             }

@@ -329,7 +329,7 @@ object ChewingUtil {
             // Hide single-character entries: libchewing auto-learns these during
             // composition commit, so they are not phrases the user intentionally
             // added. Showing them clutters the manager with noise.
-            it.phrase.length > 1 && !isSoftDeleted(it)
+            it.phrase.codePointCount(0, it.phrase.length) > 1 && !isSoftDeleted(it)
         }
             // libchewing lists a phrase twice while a change to it, such as the frequency bump
             // from using it, waits to be written over the copy on disk. The user phrase manager

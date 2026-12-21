@@ -51,6 +51,13 @@ class ChewingJniEdgeCaseInstrumentedTest {
 
     // region text beyond the BMP
 
+    // One character, though two UTF-16 units: not a phrase, so not one of the user's.
+    @Test
+    fun aSingleCharacterOutsideTheBmp_isNotListedAsAPhrase() {
+        assertEquals(1, ChewingBridge.chewing.userphraseAdd("𩣺", "ㄅㄣ"))
+        assertTrue(userPhrases().none { it.phrase == "𩣺" })
+    }
+
     // libchewing takes a user phrase of as many grapheme clusters as it has syllables, and
     // checks nothing else of it: the emoji counts as the third.
     @Test
