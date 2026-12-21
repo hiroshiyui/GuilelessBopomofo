@@ -373,9 +373,9 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     // What was typed for a field that is no longer typed in goes, unseen and unlearned.
     private fun discardTyping() {
         if (!isChewingConnected) return
+        ChewingUtil.discardPendingSyllable()
         ChewingBridge.chewing.candClose()
         ChewingBridge.chewing.cleanPreeditBuf()
-        ChewingBridge.chewing.cleanBopomofoBuf()
         dispatch(ImeAction.UpdateBufferViews)
     }
 

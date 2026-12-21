@@ -146,6 +146,8 @@ class PreEditBuffer(private val uiState: ImeUiState, private val ime: ImeDispatc
         fun moveToOffset(offset: Int) {
             // close if any been opened candidate window first
             ChewingBridge.chewing.candClose()
+            // half a syllable would keep the cursor where it is
+            ChewingUtil.discardPendingSyllable()
             // move to first character
             ChewingBridge.chewing.handleHome()
             // move to clicked character

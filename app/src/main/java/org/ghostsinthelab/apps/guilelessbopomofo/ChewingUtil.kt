@@ -352,6 +352,18 @@ object ChewingUtil {
         return ChewingBridge.chewing.bufferStringStatic().isNotEmpty() || ChewingBridge.chewing.bopomofoStringStatic().isNotEmpty()
     }
 
+    /**
+     * Puts away a syllable still being spelled, leaving what is converted as it is. Until then
+     * libchewing takes every key for part of the syllable, cursor and symbol keys included.
+     */
+    fun discardPendingSyllable() {
+        if (ChewingBridge.chewing.bopomofoStringStatic().isEmpty()) return
+        ChewingBridge.chewing.cleanBopomofoBuf()
+        // Emptied, the syllable is still being spelled as far as libchewing is concerned; a
+        // Backspace with nothing left of it ends that, and deletes nothing.
+        ChewingBridge.chewing.handleBackspace()
+    }
+
     /** Opens the symbol picker at its top level, as the `‵` key does. */
     fun openSymbolCandidates() {
         openSymbolPicker()
@@ -368,6 +380,7 @@ object ChewingUtil {
      */
     private inline fun openSymbolPicker(descend: () -> Unit = {}) {
         ChewingBridge.chewing.candClose()
+        discardPendingSyllable()
         ChewingBridge.chewing.handleDefault('`')
         descend()
         ChewingBridge.chewing.candOpen()

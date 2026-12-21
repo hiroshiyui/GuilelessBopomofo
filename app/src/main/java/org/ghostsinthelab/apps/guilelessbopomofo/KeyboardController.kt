@@ -293,6 +293,8 @@ class KeyboardController(
             uiState.candidates = ChewingCandidateList(ChewingBridge.chewing.candTotalChoice())
         }
         uiState.candidatesGeneration += 1
+        // Opening the candidates discards a half-typed syllable: stop showing it.
+        uiState.bopomofoText = ChewingBridge.chewing.bopomofoStringStatic()
     }
 
     /** Lets go of the on-screen Shift key, if it was pressed or held. */
