@@ -79,6 +79,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -274,10 +275,8 @@ internal fun PreEditBufferText(uiState: ImeUiState) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val startPadding = currentPadding.calculateLeftPadding(layoutDirection).toPx()
-                    val x = down.position.x - startPadding
-                    val offset = textLayout?.let { layout ->
-                        uiState.preEditText.characterIndexAt(x) { layout.getHorizontalPosition(it, usePrimaryDirection = true) }
-                    } ?: 0
+                    // the padding is horizontal only
+                    val offset = textLayout?.characterIndexAt(down.position.x - startPadding, down.position.y) ?: 0
                     Haptics.performVibration(context, Vibratable.VibrationStrength.LIGHT)
                     if (waitForUpOrCancellation() != null) {
                         host.dispatch(ImeAction.PreEditBufferTouched(offset))
@@ -311,8 +310,8 @@ private fun String.characterBoundaries(): IntArray {
 internal fun String.characterCount(): Int = characterBoundaries().size - 1
 
 /**
- * The character drawn at [x], which [edgeAt] tells the horizontal position of any UTF-16
- * offset for; the character count if [x] lies past the end, 0 if before the start.
+ * The character of this single line drawn at [x], which [edgeAt] tells the horizontal position
+ * of any UTF-16 offset for; the character count if [x] lies past the end, 0 if before the start.
  */
 internal fun String.characterIndexAt(x: Float, edgeAt: (utf16Offset: Int) -> Float): Int {
     val edges = characterBoundaries().map(edgeAt)
@@ -321,6 +320,34 @@ internal fun String.characterIndexAt(x: Float, edgeAt: (utf16Offset: Int) -> Flo
         x >= minOf(edges[i], edges[i + 1]) && x < maxOf(edges[i], edges[i + 1])
     }
     return touched ?: if (abs(x - edges.last()) < abs(x - edges.first())) count else 0
+}
+
+/**
+ * The character drawn at ([x], [y]) of this text, which may have wrapped onto several lines.
+ * Past the end of a line that is its last character; only past the end of the text is it the
+ * character count.
+ */
+internal fun TextLayoutResult.characterIndexAt(x: Float, y: Float): Int {
+    // the text as it was laid out, which these offsets belong to
+    val text = layoutInput.text.text
+    val line = getLineForVerticalPosition(y)
+    val start = getLineStart(line)
+    val end = getLineEnd(line)
+    val isLastLine = line == lineCount - 1
+
+    val lineText = text.substring(start, end)
+    val indexInLine = lineText.characterIndexAt(x) { offsetInLine ->
+        val offset = start + offsetInLine
+        when {
+            // The offset a line wraps at is also where the next line starts, and that is the
+            // position getHorizontalPosition() gives for it.
+            offset < end || isLastLine -> getHorizontalPosition(offset, usePrimaryDirection = true)
+            getParagraphDirection(start) == ResolvedTextDirection.Rtl -> getLineLeft(line)
+            else -> getLineRight(line)
+        }
+    }
+    val lastIndexInLine = lineText.characterCount() - if (isLastLine) 0 else 1
+    return text.substring(0, start).characterCount() + indexInLine.coerceAtMost(lastIndexInLine)
 }
 
 /** The UTF-16 units of this string's [characterIndex]-th character, or null if there is none. */
