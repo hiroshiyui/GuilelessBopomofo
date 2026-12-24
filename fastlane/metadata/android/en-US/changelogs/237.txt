@@ -1,0 +1,6 @@
+Hi! Guileless Bopomofo 5.3.9 is a small release about trust.
+
+* I now come out the same wherever I'm built, which makes it easier to check that the app you install matches my source code.
+* Nothing changes in how you type.
+
+Thanks for using it!

@@ -1,5 +1,9 @@
 # Changelog — 5.x
 
+## 5.3.9
+- Fixed the native libraries depending on where they are built, which kept the published APKs from matching a build of the same commit elsewhere. `libchewing.so` named the crates' source files by their path in the builder's Cargo home, which also gave away the home directory; that path is now remapped to `/cargo`, and the C/C++ sources to relative paths. The native libraries built here no longer carry a linker build ID. Release builds of one commit from different checkouts and Cargo homes are now byte-identical.
+- Updated the Ruby dependencies of the release tooling.
+
 ## 5.3.8
 - Fixed the hidden keyboard taking the Back gesture on early Android 13 builds, in every app. There the framework registers the input method window's back callback at the default priority and never removes it once the keyboard hides. `android:enableOnBackInvokedCallback` is now off on API 33 only, through a resource. Affected since 3.7.3.
 - Fixed the Back key closing the app along with the keyboard on Android 16. The keyboard was hidden before Back was passed on, so Android found nothing left to hide and gave the same press to the app. Hiding on Back is now left to `InputMethodService`; the Back gesture was not affected.
