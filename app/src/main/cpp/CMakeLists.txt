@@ -39,7 +39,22 @@ SET(WITH_SQLITE3 false)
 # libchewing is always built for release; the JNI library below still follows the variant.
 SET(VARIANT_BUILD_TYPE ${CMAKE_BUILD_TYPE})
 SET(CMAKE_BUILD_TYPE Release)
+
+# Reproducible builds: the same commit has to give the same libraries wherever it is built, so
+# keep the checkout's path out of the C/C++ output. The build ID goes too, since it is a hash
+# that covers the debug info, which is stripped later but still names the build directories.
+add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.")
+add_link_options("-Wl,--build-id=none")
+
 add_subdirectory(${CMAKE_SOURCE_DIR}/libs/libchewing EXCLUDE_FROM_ALL)
+
+# Likewise for Rust, whose panic messages name the source files of the crates in Cargo's home.
+if (DEFINED ENV{CARGO_HOME})
+    SET(CARGO_HOME_DIR "$ENV{CARGO_HOME}")
+else ()
+    SET(CARGO_HOME_DIR "$ENV{HOME}/.cargo")
+endif ()
+corrosion_add_target_rustflags(chewing_capi "--remap-path-prefix=${CARGO_HOME_DIR}=/cargo")
 
 # Creates and names a library, sets it as either STATIC
 # or SHARED, and provides the relative paths to its source code.
